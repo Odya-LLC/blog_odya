@@ -18,9 +18,8 @@
 !.env.example
 **/*.pem
 
-# lokal media va dizayn materiallari
+# lokal media (`design/brand/tokens.css` esa build uchun kerak — styles.css import qiladi, `tokens.json` — seed)
 apps/web/media
-design
 
 # `docs/mcp.md` — admin "MCP qo'llanma" runtime'da o'qiydi (`next.config.ts` → outputFileTracingIncludes)
 docs/**
