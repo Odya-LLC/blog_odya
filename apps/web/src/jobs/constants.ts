@@ -53,7 +53,7 @@ export const RUN_QUEUES: readonly string[] = [DEFAULT_QUEUE, SCRAPE_QUEUE]
 /**
  * `/api/jobs/run?mode=` (OBLOG-110) — scheduler kadensi:
  * - `publish` — har 10 daqiqada: faqat **nashr** job'lari ({@link PUBLISH_TASKS});
- * - `scrape` — har 30 daqiqada: yangiliklar (feed.poll, `scrapeItem`), kunlik tozalash,
+ * - `scrape` — har 5 daqiqada (VPS; Vercel davrida 30): yangiliklar (feed.poll, `scrapeItem`), kunlik tozalash,
  *   ogohlantirishlar, "yangi yangiliklar" xabari;
  * - `all` (default, parametr yo'q) — avval nashr, keyin scraping (eski cron, GitHub zaxira).
  */
@@ -100,15 +100,14 @@ export const FEED_FETCH_TIMEOUT_MS = 10_000
 export const MIN_FETCH_WINDOW_MS = 3_000
 
 /**
- * Scraping tick'i har 30 daqiqada (`mode=scrape`, OBLOG-110) — interval chegarasidagi feed'lar
+ * Scraping tick'i (`mode=scrape`, OBLOG-110; hozir har 5 daqiqa) — interval chegarasidagi feed'lar
  * bir tick'ga kechikmasligi uchun.
  */
 export const DUE_SLACK_MS = 60_000
 
 /**
- * Standart poll oralig'i (daqiqa, OBLOG-112) — scraping tick'iga (har 30 daqiqa) teng: kichikroq
- * qiymat foyda bermaydi (manba baribir har tick'da o'qiladi), kattarog'i amalda 30 ga karrali
- * qilib yuqoriga yaxlitlanadi (45 → har 2-tick, ya'ni 60 daqiqa).
+ * Standart poll oralig'i (daqiqa; OBLOG-112'da 30 — o'sha paytdagi tick'ga teng edi). Tick hozir har 5 daqiqa,
+ * shuning uchun oraliq 5 ga karrali qilib yuqoriga yaxlitlanadi; 5 dan kichigi foyda bermaydi.
  */
 export const DEFAULT_POLL_INTERVAL_MIN = 30
 

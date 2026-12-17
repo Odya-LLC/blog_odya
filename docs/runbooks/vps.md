@@ -65,7 +65,7 @@ Cloudflare real IP serverda global sozlangan (`conf.d/cloudflare-real-ip.conf`),
 5. Eslatma: DNS o'zgargach ilova ishga tushguncha sayt 502 beradi (Vercel allaqachon o'chirilgan, yo'qotish yo'q).
 6. Cloudflare Cache Rules: `/_next/static/*`, `/og/*`, `/feeds/*`, `/sitemap*` — keshlash; HTML, `/admin`, `/api/*` — keshlamaslik.
 7. Fon vazifalar: `JOBS_MODE=endpoint` bo'lsa, `/api/jobs/run?mode=publish` (har 10 daqiqa) va `?mode=scrape`
-   (:05, :35) ni chaqiruvchi scheduler kerak — Supabase `pg_cron` endi yo'q (keyingi PR: systemd timer).
+   (har 5 daqiqa) ni chaqiruvchi scheduler kerak — bu systemd timer'lar (§7).
 
 ## 6. CI/CD (GitHub Actions → VPS)
 
@@ -107,7 +107,7 @@ Supabase `pg_cron` o'rniga VPS'dagi timer'lar (`infra/vps/systemd/`, skriptlar �
 | Timer | Jadval | Nima qiladi |
 |---|---|---|
 | `blog-odya-jobs-publish` | har 10 daqiqa | `POST /api/jobs/run?mode=publish` (nashr, Telegram/Make/IndexNow, dayjestlar) |
-| `blog-odya-jobs-scrape` | :05 va :35 | `POST /api/jobs/run?mode=scrape` (yangiliklar) |
+| `blog-odya-jobs-scrape` | har 5 daqiqa (:02, :07, …) | `POST /api/jobs/run?mode=scrape` (yangiliklar) |
 | `blog-odya-backup` | har kuni 02:30 UTC | `pg_dump | gzip` → `/opt/blog-odya/backups/db-<sana>.sql.gz`, 7 kun |
 
 O'rnatish (root): `blog-odya-job`, `blog-odya-dump` va `blog-odya-backup` ni `/usr/local/sbin/` ga (root egasi, 755), `*.service`/`*.timer` ni

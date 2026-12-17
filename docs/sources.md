@@ -33,7 +33,7 @@ Qayta tekshirish (qo'lda, CI'da o'chiq): 7-bo'limga qarang.
 | 5c | Cybersport.ru | RU | **`rss_only`** | 25 | 20 | 10 | 1 | ~65 (≈⅔ kibersport) | description (~140 belgi, qirqilgan) | ✅ Nuxt SSR (ToS sababli yuklanmaydi) |
 | — | 3DNews (zaxira) | RU | `rss_only` | 20 | 30 | 10 | 1 (manba o'chiq) | ~37 | description (~400 belgi) | tekshirilmadi |
 
-> `pollIntervalMin` — seed qiymati. Scraping har 30 daqiqada ishlaydi (OBLOG-110), oraliq 30 ga karrali qilib yuqoriga yaxlitlanadi: 15 va 20 amalda 30 ga teng (har tick'da o'qiladi). Yangi manba uchun standart — 30 (OBLOG-112); batafsil — [jobs-scheduler runbook](runbooks/jobs-scheduler.md).
+> `pollIntervalMin` — seed qiymati. Scraping VPS'da har 5 daqiqada ishlaydi (OBLOG-110; Vercel davrida 30), oraliq 5 ga karrali qilib yuqoriga yaxlitlanadi: 15 va 20 shu oraliqda o'qiladi. Yangi manba uchun standart — 30 (OBLOG-112); batafsil — [jobs-scheduler runbook](runbooks/jobs-scheduler.md).
 
 > Dexerto va HLTV — TZ §2.2 da bitta qator, lekin `sources` da **ikkita alohida yozuv**: domen, `robots.txt`, rate limit va `fetchMode` har xil (`homepageUrl` bitta bo'lishi kerak).
 

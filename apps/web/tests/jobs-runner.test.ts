@@ -294,14 +294,15 @@ describe('kadens: ?mode= (OBLOG-110)', () => {
     expect(PUBLISH_TASKS).not.toContain(FEED_POLL_TASK)
   })
 
-  it('systemd timer: nashr har 10, scraping har 30 daqiqada (ustma-ust emas)', () => {
+  it('systemd timer: nashr har 10, scraping har 5 daqiqada (nashr daqiqalariga to‘g‘ri kelmaydi)', () => {
     const timer = (name: string) =>
       readFileSync(new URL(`../../../infra/vps/systemd/${name}.timer`, import.meta.url), 'utf8')
     const publish = timer('blog-odya-jobs-publish')
     const scrape = timer('blog-odya-jobs-scrape')
     expect(publish).toMatch(/^OnCalendar=\*:0\/10:00$/m)
     expect(publish).toMatch(/^Unit=blog-odya-jobs@publish\.service$/m)
-    expect(scrape).toMatch(/^OnCalendar=\*:05,35:00$/m)
+    // :02, :07, :12 … — nashr (:00, :10, …) bilan hech qachon bir daqiqada emas (DB pool 3 ulanish).
+    expect(scrape).toMatch(/^OnCalendar=\*:02\/5:00$/m)
     expect(scrape).toMatch(/^Unit=blog-odya-jobs@scrape\.service$/m)
   })
 
