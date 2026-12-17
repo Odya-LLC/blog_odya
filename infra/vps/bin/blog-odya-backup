@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Kunlik lokal DB backup: pg_dump | gzip → /opt/blog-odya/backups/db-<sana>.sql.gz (7 kun saqlanadi).
-# Bu faqat DB buzilishi / tasodifiy o'chirishdan himoya — server yo'qolsa, ichidagi backup ham yo'qoladi;
-# tashqi (R2, age bilan shifrlangan) nusxa — keyingi qadam (docs/runbooks/vps.md).
-# Tiklash: gzip -dc db-<sana>.sql.gz | (bo'sh bazaga) — `blog-odya-ctl db-import` formati bilan mos.
+# Kunlik lokal DB backup: blog-odya-dump | gzip → /opt/blog-odya/backups/db-<sana>.sql.gz (7 kun saqlanadi).
+# Bu faqat DB buzilishi / tasodifiy o'chirishdan himoya — server yo'qolsa, ichidagi backup ham yo'qoladi.
+# Tashqi nusxa (R2, age bilan shifrlangan) — `.github/workflows/backup.yml` (VPS'dan SSH orqali oladi).
+# Tiklash: `gzip -dc db-<sana>.sql.gz | ssh vps db-import` formati bilan mos (bo'sh bazaga).
 set -euo pipefail
 
 app=/opt/blog-odya
@@ -15,9 +15,9 @@ out="$dir/db-$(date -u +%F).sql.gz"
 tmp="$out.partial"
 trap 'rm -f "$tmp"' EXIT
 
-docker compose exec -T postgres pg_dump -U blog_odya -d blog_odya --format=plain --no-owner --no-privileges |
-  gzip -6 >"$tmp"
+/usr/local/sbin/blog-odya-dump | gzip -6 >"$tmp"
 gzip -t "$tmp"
+gzip -dc "$tmp" | tail -n1 | grep -q '^-- blog-odya dump end$' || { echo "xato: dump to'liq emas" >&2; exit 1; }
 bytes="$(wc -c <"$tmp" | tr -d ' ')"
 [ "$bytes" -gt 10000 ] || { echo "xato: dump juda kichik ($bytes bayt)" >&2; exit 1; }
 chmod 600 "$tmp"

@@ -1,0 +1,40 @@
+name: VPS SSH
+description: >-
+  `ssh vps ...` uchun sozlama: CI kaliti (VPS'da faqat `blog-odya-ctl` ni ishga tushiradi) va pinlangan host kaliti.
+  Chaqiruvchi workflow `actions/checkout` (sparse-checkout: `.github/actions`) qilgan bo'lishi shart.
+inputs:
+  ssh-key:
+    description: secrets.VPS_SSH_KEY
+    required: true
+  host:
+    description: vars.VPS_HOST
+    required: true
+  host-key:
+    description: vars.VPS_HOST_KEY (known_hosts qatori)
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VPS_SSH_KEY: ${{ inputs.ssh-key }}
+        VPS_HOST: ${{ inputs.host }}
+        VPS_HOST_KEY: ${{ inputs.host-key }}
+      run: |
+        [ -n "$VPS_SSH_KEY" ] && [ -n "$VPS_HOST" ] && [ -n "$VPS_HOST_KEY" ] || {
+          echo "::error::VPS_SSH_KEY (secret) yoki VPS_HOST / VPS_HOST_KEY (variables) berilmagan (docs/runbooks/vps.md)."
+          exit 1
+        }
+        install -m 700 -d ~/.ssh
+        printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+        chmod 600 ~/.ssh/id_ed25519
+        printf '%s\n' "$VPS_HOST_KEY" > ~/.ssh/known_hosts
+        cat > ~/.ssh/config <<CONFIG
+        Host vps
+          HostName $VPS_HOST
+          User blogdeploy
+          IdentityFile ~/.ssh/id_ed25519
+          IdentitiesOnly yes
+          StrictHostKeyChecking yes
+          ServerAliveInterval 30
+        CONFIG

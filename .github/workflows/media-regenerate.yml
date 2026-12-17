@@ -1,8 +1,7 @@
 # Prod media variantlari (OBLOG-57): mavjud rasmlar uchun Google News/Discover variantlari
-# (`news16x9`, `news4x3`, `news1x1`) — `pnpm --filter @blog-odya/web media:regenerate`.
+# (`news16x9`, `news4x3`, `news1x1`) — VPS'da `tools` konteynerida `media:regenerate` (blog-odya-ctl).
 # Faqat qo'lda: `gh workflow run media-regenerate --ref main` (avval `-f dry_run=true` bilan).
 # Idempotent: faqat yetishmayotgan variantlar yaratiladi, asl fayl va eski variantlar o'zgarmaydi.
-# Migratsiya (`20260928_…_oblog_57_seo_news`) avval `migrate-prod` bilan qo'llangan bo'lishi kerak.
 name: media-regenerate
 
 on:
@@ -17,9 +16,9 @@ on:
         type: string
         default: ''
 
-# migrate-prod / seed-prod bilan umumiy guruh — bir vaqtda ishlamaydi.
+# VPS buyruqlari (deploy, vps-admin, seed-prod, cyrl-resync) bir vaqtda ishlamaydi.
 concurrency:
-  group: migrate-prod
+  group: vps-admin
   cancel-in-progress: false
 
 permissions:
@@ -27,62 +26,30 @@ permissions:
 
 jobs:
   regenerate:
-    name: media:regenerate (prod)
+    name: media:regenerate (VPS)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: Production
-
-    # seed-prod bilan bir xil env (session pooler, R2 `media` bucket). PAYLOAD_SECRET — tasodifiy:
-    # skript shifrlangan maydon yoki foydalanuvchi bilan ishlamaydi.
-    env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT_PROD }}
-      DATABASE_URL_DIRECT: ${{ secrets.DATABASE_URL_DIRECT_PROD }}
-      S3_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      S3_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      S3_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      S3_BUCKET: media
-      S3_REGION: auto
-      S3_FORCE_PATH_STYLE: 'true'
-      MEDIA_PUBLIC_URL: https://media.odya.uz
-      NEXT_PUBLIC_SITE_URL: https://blog.odya.uz
-      JOBS_MODE: endpoint
-      NEXT_TELEMETRY_DISABLED: '1'
-      TURBO_TELEMETRY_DISABLED: '1'
-
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Check secrets
-        run: |
-          for name in DATABASE_URL_DIRECT S3_ENDPOINT S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
-            if [ -z "${!name}" ]; then
-              echo "::error::$name bo'sh — DATABASE_URL_DIRECT_PROD / R2_* secret'larini tekshiring."
-              exit 1
-            fi
-          done
-
-      - name: Generate PAYLOAD_SECRET
-        run: |
-          secret="$(openssl rand -hex 32)"
-          echo "::add-mask::$secret"
-          echo "PAYLOAD_SECRET=$secret" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
+          sparse-checkout: .github/actions
+          persist-credentials: false
 
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/vps-ssh
+        with:
+          ssh-key: ${{ secrets.VPS_SSH_KEY }}
+          host: ${{ vars.VPS_HOST }}
+          host-key: ${{ vars.VPS_HOST_KEY }}
 
       - name: Regenerate (dry_run=${{ inputs.dry_run }})
         env:
           DRY_RUN: ${{ inputs.dry_run && 'dry-run' || '' }}
           LIMIT: ${{ inputs.limit }}
         run: |
-          set -o pipefail
           args=()
           [ -n "$DRY_RUN" ] && args+=("$DRY_RUN")
           if [ -n "$LIMIT" ]; then
@@ -91,7 +58,7 @@ jobs:
             esac
             args+=("limit=$LIMIT")
           fi
-          pnpm --filter @blog-odya/web media:regenerate "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/regenerate.log"
+          ssh vps "tools media-regenerate ${args[*]:-}" < /dev/null 2>&1 | tee "$RUNNER_TEMP/regenerate.log"
 
       - name: Summary
         if: always()

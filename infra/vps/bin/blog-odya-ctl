@@ -15,7 +15,9 @@
 #                          sog'liq tekshiruvi, muvaffaqiyatsiz bo'lsa — oldingi tag'ga qaytish.
 #                          Chiqish kodi 10 — baza hali bo'sh (avval db-import)
 #   db-import              stdin: gzip qilingan SQL dump (infra/vps/dump-stream.sh); faqat BO'SH bazaga
-#   tools migrate|seed     bir martalik buyruqlar (tools image)
+#   db-dump                stdout: SQL dump (blog-odya-dump); CI backup.yml shifrlab R2'ga yuboradi
+#   tools <nom> [arg...]   bir martalik buyruqlar (tools image): migrate | seed [demo] |
+#                          cyrl-resync [apply] [filter=all|ai] [ids=1,2] [limit=N] | media-regenerate [dry-run] [limit=N]
 #   smoke                  nginx + sertifikat + ilova: https://<sayt>/api/health (Cloudflare'siz, 127.0.0.1 orqali)
 #
 # Hech qachon `set -x` qo'ymang va sirlarni echo qilmang.
@@ -150,12 +152,35 @@ case "$verb" in
     log "tayyor: public da $(psql_db -At -c "select count(*) from information_schema.tables where table_schema = 'public'") ta jadval"
     ;;
 
+  db-dump)
+    compose up -d --wait postgres >&2
+    exec /usr/local/sbin/blog-odya-dump
+    ;;
+
   tools)
-    case "${arg:-}" in
+    read -r name flags <<<"${arg:-}" || true
+    case "$name" in
       migrate) script=migrate ;;
       seed) script=seed ;;
-      *) die "noma'lum tools buyrug'i: ${arg:-}" 2 ;;
+      cyrl-resync) script='cyrl:resync' ;;
+      media-regenerate) script='media:regenerate' ;;
+      *) die "noma'lum tools buyrug'i: ${name:-}" 2 ;;
     esac
+    seed_demo=false
+    script_args=()
+    set -f
+    for flag in ${flags:-}; do
+      if [[ "$name" = seed && "$flag" = demo ]]; then
+        seed_demo=true
+      elif [[ "$name" = cyrl-resync && "$flag" =~ ^(apply|filter=(all|ai)|ids=[0-9,]+|limit=[0-9]+)$ ]]; then
+        script_args+=("$flag")
+      elif [[ "$name" = media-regenerate && "$flag" =~ ^(dry-run|limit=[0-9]+)$ ]]; then
+        script_args+=("$flag")
+      else
+        die "ruxsat etilmagan argument: $flag" 2
+      fi
+    done
+    set +f
     ghcr_user="" ghcr_token=""
     IFS= read -r ghcr_user || true
     IFS= read -r ghcr_token || true
@@ -164,8 +189,9 @@ case "$verb" in
       trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
       compose --profile tools pull tools
     fi
-    compose up -d --wait postgres
-    compose --profile tools run --rm tools pnpm --filter @blog-odya/web "$script"
+    compose up -d --wait postgres >&2
+    compose --profile tools run --rm -e SEED_DEMO="$seed_demo" tools \
+      pnpm --filter @blog-odya/web "$script" "${script_args[@]}"
     ;;
 
   smoke)

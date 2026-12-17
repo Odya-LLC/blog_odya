@@ -1,7 +1,8 @@
 # Runbook: kunlik DB backup va tiklash
 
-TZ §9.3, §3.7.2 (OBLOG-24). Supabase Free'da yuklab olinadigan backup/PITR yo'q — o'zimizning kunlik
-`pg_dump` bilan qoplanadi. **RPO ≤ 24 soat, RTO ≤ 4 soat**, tiklash sinovi — oyiga bir marta
+TZ §9.3, §3.7.2 (OBLOG-24). Baza o'z VPS'imizda (docs/runbooks/vps.md) — PITR yo'q, shuning uchun kunlik `pg_dump`:
+serverning o'zida 7 kunlik lokal nusxa (`blog-odya-backup` timer'i) va **tashqi**, `age` bilan shifrlangan nusxa R2'da
+(quyidagi workflow). **RPO ≤ 24 soat, RTO ≤ 4 soat**, tiklash sinovi — oyiga bir marta
 (natija pastdagi [jurnal](#tiklash-sinovi-jurnali)ga yoziladi).
 
 | Narsa | Qayerda |
@@ -16,7 +17,8 @@ TZ §9.3, §3.7.2 (OBLOG-24). Supabase Free'da yuklab olinadigan backup/PITR yo'
 
 ```
 GitHub Actions (02:30 UTC)
-  pg_dump --schema=public --no-owner --no-privileges   (DATABASE_URL_DIRECT_PROD, session pooler)
+  ssh vps db-dump  (CI kaliti: VPS'da faqat blog-odya-ctl)  → oddiy SQL oqimi (faqat `public` + pg_trgm)
+    | backup.sh: oxirgi qator `-- blog-odya dump end` bo'lmasa — xato (chala oqim)
     | gzip | age -r <BACKUP_AGE_PUBLIC_KEY>               → $RUNNER_TEMP/<sana>.sql.gz.age (faqat shifrlangan)
   aws s3 cp → R2 blog-odya-backups/db/<sana>.sql.gz.age   (metadata: sha256, server-version-num)
   head-object: R2'dagi hajm == lokal hajm
@@ -27,22 +29,15 @@ GitHub Actions (02:30 UTC)
   tayyor shifrlangan fayl yuklanadi — dump yarim yo'lda uzilsa, chala fayl tushmaydi.
 - **Shifrlash — `age` ochiq kaliti bilan.** GitHub'da faqat ochiq kalit (`age1...`) turadi: GitHub,
   R2 yoki runner buzilsa ham backup'ni ochib bo'lmaydi. Yopiq kalit faqat egasida (offline).
-- **Postgres klienti server bilan mos:** workflow server versiyasini aniqlab, aynan o'sha major'ning
-  `postgresql-client` ini PGDG apt repo'dan o'rnatadi (`backup.sh` yana tekshiradi: pg_dump ≥ server).
-  Supabase yangi loyihalari — Postgres 17.
 - **Nima kiradi:** `public` sxemasi to'liq (Payload'ning barcha jadvallari, ketma-ketliklar, funksiyalar
-  — `odya_search_normalize` va h.k., indekslar, ma'lumot, `payload_migrations`) + `pg_trgm` kengaytmasi
-  (manbadagi sxemasida: `CREATE EXTENSION IF NOT EXISTS ... WITH SCHEMA ...`).
-- **Nima kirmaydi (ataylab):** Supabase ichki sxemalari — `auth`, `storage`, `realtime`, `vault`,
-  `extensions`, `graphql`, `cron`, `net` va h.k. Ilova ularni ishlatmaydi (Payload foydalanuvchilari —
-  `public.users`, Supabase Auth emas; media — R2'da). `pg_cron` job'i va Vault siri yangi loyihada
-  [`infra/supabase/cron.sql`](../../infra/supabase/cron.sql) bilan qayta yaratiladi. Rollar va
-  `GRANT` lar ham kirmaydi (`--no-owner --no-privileges`) — tiklangan obyektlar tiklayotgan
+  — `odya_search_normalize` va h.k., indekslar, ma'lumot, `payload_migrations`) + `pg_trgm` kengaytmasi.
+  Rollar va `GRANT` lar kirmaydi (`--no-owner --no-privileges`) — tiklangan obyektlar tiklayotgan
   foydalanuvchiniki bo'ladi.
 - **Media fayllar** (R2 `media`) bu backup'ga kirmaydi — TZ §9.3: alohida haftalik `rclone` nusxa
   (keyingi vazifa).
-- Bir kunda qayta ishga tushirilsa, shu kungi fayl almashtiriladi. Run ≈ 1 daqiqa (o'rnatish ~30 s,
-  dump soniyalar); hajm hozir ~100 KB–bir necha MB.
+- Bir kunda qayta ishga tushirilsa, shu kungi fayl almashtiriladi.
+- **Lokal nusxa** (`/opt/blog-odya/backups/db-<sana>.sql.gz`, 7 kun) — bir xil format; VPS'ning o'zida
+  tiklash: `gzip -dc db-<sana>.sql.gz | ssh vps db-import` (faqat bo'sh bazaga).
 
 ## Birinchi sozlash (egasi)
 
@@ -80,13 +75,11 @@ age-keygen -o blog-odya-backup.key
 
 | Secret | Qiymat | Holat (2026-10-08) |
 |---|---|---|
-| `DATABASE_URL_DIRECT_PROD` | Supavisor **session** pooler: `postgresql://postgres.<ref>:<parol>@aws-0-<region>.pooler.supabase.com:5432/postgres` | bor |
+| `VPS_SSH_KEY` (+ variables `VPS_HOST`, `VPS_HOST_KEY`) | CI kaliti — VPS'da faqat `blog-odya-ctl` (docs/runbooks/vps.md) | bor |
 | `R2_ENDPOINT` | `https://<account_id>.r2.cloudflarestorage.com` | bor |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 token (yuqoridagi 2.3) | bor |
 | `BACKUP_AGE_PUBLIC_KEY` | `age1...` | **yo'q — qo'shish kerak** |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALERT_CHAT_ID` | Vercel'dagi bilan bir xil (ogohlantirish guruhi) | **yo'q** — bo'lmasa alert o'rniga faqat GitHub email |
-
-Direct host (`db.<ref>.supabase.co`) faqat IPv6 — GitHub runner'da ishlamaydi, workflow aniq xato beradi.
 
 ### 4. Birinchi ishga tushirish
 
@@ -162,25 +155,25 @@ Saytni tiklangan baza bilan ko'rish (ixtiyoriy): `apps/web/.env` da `DATABASE_UR
 
 Tugagach: `docker rm -f blog-odya-restore`.
 
-### 3b. Avariya: yangi Supabase loyihaga tiklash
+### 3b. Avariya: yangi VPS'ga tiklash
 
-Prod loyiha yo'qolgan/buzilgan bo'lsa (RTO ≤ 4 soat):
+VPS yo'qolgan/buzilgan bo'lsa (RTO ≤ 4 soat):
 
-1. Supabase → yangi loyiha (o'sha region — Vercel `bom1` ↔ `ap-south-1`, `apps/web/vercel.json`).
-   Database → Extensions: `pg_cron`, `pg_net`.
-2. Yuqoridagi 3a buyrug'i, faqat `TARGET_DATABASE_URL` = yangi loyihaning **session pooler** URL'i
-   (konteynerdan internetga chiqadi). `restore.sh` yangi loyihaning bo'sh `public` sxemasini
-   almashtiradi.
-3. Vercel → Production env: `DATABASE_URL` (transaction pooler, 6543), `DATABASE_URL_DIRECT`
-   (session pooler); GitHub secret `DATABASE_URL_DIRECT_PROD` → yangi URL. `PAYLOAD_SECRET` o'zgarmaydi
-   (aks holda sessiyalar va shifrlangan maydonlar yaroqsiz). Redeploy.
-4. `gh workflow run migrate-prod --ref main` — "No migrations to run" bo'lishi kerak (sxema backup'dan).
-5. [`infra/supabase/cron.sql`](../../infra/supabase/cron.sql) — `pg_cron` job va Vault siri
-   ([jobs-scheduler.md](jobs-scheduler.md)).
-6. Tekshiruv (pastda), keyin `gh workflow run backup --ref main` — yangi bazadan birinchi backup.
+1. Yangi server: docs/runbooks/vps.md §1–§2 (Docker, `/opt/blog-odya`, `.env` — sirlar, shu jumladan **eski
+   `PAYLOAD_SECRET`**: aks holda sessiyalar va API kalitlar yaroqsiz), `docker compose up -d postgres`.
+2. R2'dan eng yangi backup'ni oling (yuqoridagi 1-qadam), `age -d -i <yopiq-kalit>` bilan oching va bo'sh bazaga yuklang:
+   ```bash
+   age -d -i blog-odya-backup.key 2026-12-17.sql.gz.age | gunzip \
+     | (echo 'DROP SCHEMA IF EXISTS public CASCADE;'; cat) \
+     | docker compose exec -T postgres psql -U blog_odya -d blog_odya -X -q -v ON_ERROR_STOP=1 --single-transaction
+   ```
+   (yoki `restore.sh` — 3a — keyin `pg_dump`/`psql` bilan ko'chiring).
+3. `gh workflow run deploy` (image, migratsiya, ishga tushirish); GitHub variable `VPS_HOST`/`VPS_HOST_KEY` va
+   secret `VPS_SSH_KEY` — yangi server uchun yangilanadi; nginx va systemd timer'lar — vps.md §5, §7.
+4. Cloudflare DNS `blog.odya.uz` → yangi IP. Tekshiruv (pastda), keyin `gh workflow run backup --ref main`.
 
-> Yangi Supabase loyihaga tiklash hali sinalmagan (staging yo'q) — birinchi avariyada qadamlarni shu
-> yerga aniqlashtirib yozing.
+> Yangi VPS'ga to'liq tiklash hali sinalmagan — birinchi avariyada qadamlarni shu yerga aniqlashtirib yozing
+> (R2 → bo'sh bazaga aylanma yo'li 2026-12-17 da scratch bazada sinalgan: qatorlar soni mos).
 
 ### 4. Tekshirish
 
@@ -200,8 +193,8 @@ Prod loyiha yo'qolgan/buzilgan bo'lsa (RTO ≤ 4 soat):
 | Belgi | Sabab / yechim |
 |---|---|
 | `Secret(lar) berilmagan: ...` | Ko'rsatilgan secret'ni qo'shing (yuqoridagi jadval). |
-| `direct host'ga ishora qiladi` / `ENOTFOUND` | `DATABASE_URL_DIRECT_PROD` — session pooler (5432) bo'lsin. |
-| `pg_dump NN < server MM` | Supabase major yangilangan — workflow odatda o'zi moslaydi; bo'lmasa `PG_MAJOR_FALLBACK` ni yangilang. |
+| `VPS_SSH_KEY ... berilmagan` / `Permission denied` | secret `VPS_SSH_KEY`, variables `VPS_HOST`, `VPS_HOST_KEY` (vps.md §6). |
+| `dump to'liq emas` / `exit 3` | SSH oqimi uzilgan yoki `pg_dump` xato bergan (`ssh vps db-dump` logiga qarang) — R2'ga yuklanmaydi. |
 | R2 `AccessDenied` (403) | Token `blog-odya-backups` ga yozish huquqisiz yoki bucket nomi boshqa (`BACKUP_BUCKET`). |
 | R2 `NoSuchBucket` | Bucket yaratilmagan yoki nomi farq qiladi. |
 | `no identity matched any of the recipients` | Boshqa kalit — backup qaysi ochiq kalit bilan yaratilgan bo'lsa, o'shaning yopiq kaliti kerak. |
