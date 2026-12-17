@@ -1,0 +1,9 @@
+[Unit]
+Description=Blog Odya: nashr (har 10 daqiqa)
+
+[Timer]
+OnCalendar=*:0/10:00
+Unit=blog-odya-jobs@publish.service
+
+[Install]
+WantedBy=timers.target

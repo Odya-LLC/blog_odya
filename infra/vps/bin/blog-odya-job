@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Fon vazifalar scheduler'i: POST /api/jobs/run?mode=<publish|scrape|all> (docs/runbooks/jobs-scheduler.md).
+# Supabase pg_cron o'rnini bosadi; systemd timer'lar chaqiradi (infra/vps/systemd/). JOBS_SECRET
+# `/opt/blog-odya/.env` dan o'qiladi va sarlavha sifatida stdin orqali beriladi (`ps` da ko'rinmaydi).
+#   blog-odya-job publish
+set -euo pipefail
+
+mode="${1:?Foydalanish: blog-odya-job publish|scrape|all}"
+case "$mode" in publish | scrape | all) ;; *) echo "xato: noto'g'ri mode: $mode" >&2; exit 2 ;; esac
+
+env_file=/opt/blog-odya/.env
+read_env() { grep -E "^$1=" "$env_file" | head -1 | cut -d= -f2- || true; }
+
+secret="$(read_env JOBS_SECRET)"
+port="$(read_env WEB_PORT)"
+port="${port:-3200}"
+[ -n "$secret" ] || { echo "xato: JOBS_SECRET $env_file da yo'q" >&2; exit 1; }
+
+printf 'Authorization: Bearer %s\n' "$secret" |
+  curl -fsS -m 75 -X POST -H @- "http://127.0.0.1:$port/api/jobs/run?mode=$mode"
+echo

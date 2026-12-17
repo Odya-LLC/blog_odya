@@ -1,0 +1,9 @@
+[Unit]
+Description=Blog Odya: yangiliklar scraping (:05 va :35)
+
+[Timer]
+OnCalendar=*:05,35:00
+Unit=blog-odya-jobs@scrape.service
+
+[Install]
+WantedBy=timers.target

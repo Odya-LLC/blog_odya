@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Kunlik lokal DB backup: pg_dump | gzip → /opt/blog-odya/backups/db-<sana>.sql.gz (7 kun saqlanadi).
+# Bu faqat DB buzilishi / tasodifiy o'chirishdan himoya — server yo'qolsa, ichidagi backup ham yo'qoladi;
+# tashqi (R2, age bilan shifrlangan) nusxa — keyingi qadam (docs/runbooks/vps.md).
+# Tiklash: gzip -dc db-<sana>.sql.gz | (bo'sh bazaga) — `blog-odya-ctl db-import` formati bilan mos.
+set -euo pipefail
+
+app=/opt/blog-odya
+dir="$app/backups"
+keep_days=7
+install -d -m 700 "$dir"
+cd "$app"
+
+out="$dir/db-$(date -u +%F).sql.gz"
+tmp="$out.partial"
+trap 'rm -f "$tmp"' EXIT
+
+docker compose exec -T postgres pg_dump -U blog_odya -d blog_odya --format=plain --no-owner --no-privileges |
+  gzip -6 >"$tmp"
+gzip -t "$tmp"
+bytes="$(wc -c <"$tmp" | tr -d ' ')"
+[ "$bytes" -gt 10000 ] || { echo "xato: dump juda kichik ($bytes bayt)" >&2; exit 1; }
+chmod 600 "$tmp"
+mv -f "$tmp" "$out"
+trap - EXIT
+
+find "$dir" -maxdepth 1 -name 'db-*.sql.gz' -mtime "+$keep_days" -delete
+echo "backup: $out ($bytes bayt); fayllar: $(find "$dir" -maxdepth 1 -name 'db-*.sql.gz' | wc -l)"

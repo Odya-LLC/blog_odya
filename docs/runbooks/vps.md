@@ -100,9 +100,26 @@ chown blogdeploy:blogdeploy /home/blogdeploy/.ssh/authorized_keys && chmod 600 /
 3. `deploy` workflow'ini qo'lda ishga tushiring (yoki main'ga push) — image build, migratsiya, ishga tushirish.
 4. Cloudflare SSL/TLS → **Full (strict)**.
 
+## 7. Fon vazifalar va backup (systemd timer'lar)
+
+Supabase `pg_cron` o'rniga VPS'dagi timer'lar (`infra/vps/systemd/`, skriptlar — `infra/vps/bin/`):
+
+| Timer | Jadval | Nima qiladi |
+|---|---|---|
+| `blog-odya-jobs-publish` | har 10 daqiqa | `POST /api/jobs/run?mode=publish` (nashr, Telegram/Make/IndexNow, dayjestlar) |
+| `blog-odya-jobs-scrape` | :05 va :35 | `POST /api/jobs/run?mode=scrape` (yangiliklar) |
+| `blog-odya-backup` | har kuni 02:30 UTC | `pg_dump | gzip` → `/opt/blog-odya/backups/db-<sana>.sql.gz`, 7 kun |
+
+O'rnatish (root): `blog-odya-job` va `blog-odya-backup` ni `/usr/local/sbin/` ga (root egasi, 755), `*.service`/`*.timer` ni
+`/etc/systemd/system/` ga qo'ying, `systemctl daemon-reload && systemctl enable --now blog-odya-jobs-publish.timer
+blog-odya-jobs-scrape.timer blog-odya-backup.timer`. Tekshiruv: `systemctl list-timers 'blog-odya-*'`,
+`journalctl -u 'blog-odya-jobs@*' -n 20`. `JOBS_SECRET` — `/opt/blog-odya/.env` dan (Supabase Vault'dagi eski sir endi kerak emas).
+
+**Lokal backup serverning o'zida** — server yo'qolsa u ham yo'qoladi. Tashqi (R2, `age` bilan shifrlangan) nusxa hali yo'q:
+`infra/backup/backup.sh` mantiqini VPS'ga ko'chirish keyingi qadam.
+
 ## Keyingi qadamlar (alohida PR'lar)
 
 1. `x-vercel-forwarded-for` ga ishonishni olib tashlash (`pageviews/ratelimit.ts`) — nginx hozircha uni o'chiradi.
-2. `seed-prod`, `backup`, `cyrl-resync`, `media-regenerate` ni VPS'dagi bazaga moslash (hozir Supabase'ga ulanadi).
-3. systemd timer'lar: jobs scheduler va kunlik `pg_dump` → R2.
-4. Vercel/Supabase havolalarini README, TZ va runbook'lardan olib tashlash; `vercel.json`, `lighthouse-preview.yml`.
+2. Tashqi (R2, shifrlangan) backup; `seed-prod`, `backup`, `cyrl-resync`, `media-regenerate` ni VPS'dagi bazaga moslash.
+3. Vercel/Supabase havolalarini README, TZ va runbook'lardan olib tashlash; `vercel.json`, `lighthouse-preview.yml`, `cron.sql`.
