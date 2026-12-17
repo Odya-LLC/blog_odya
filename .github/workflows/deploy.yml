@@ -1,0 +1,143 @@
+# Deploy → o'z VPS (docs/runbooks/vps.md): image (amd64) GHCR'ga yuboriladi, VPS'da
+# `blog-odya-ctl deploy` — pull → migratsiya → web yangilash → sog'liq tekshiruvi (xato bo'lsa qaytish).
+# SSH kaliti faqat `blog-odya-ctl` ni ishga tushira oladi (forced command). Kerakli sozlamalar:
+#   secret VPS_SSH_KEY; variables VPS_HOST, VPS_HOST_KEY (known_hosts qatori); ixtiyoriy variable SENTRY_DSN;
+#   build uchun secret R2_ENDPOINT (CSP'ga yoziladi).
+name: Deploy (VPS)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/**
+      - packages/**
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - turbo.json
+      - infra/vps/docker-compose.yml
+      - infra/vps/bin/**
+      - .github/workflows/deploy.yml
+  workflow_dispatch:
+
+# Bir vaqtda bitta deploy; ishlayotganini bekor qilmaymiz (migratsiya yarim yo'lda qolmasin).
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    name: build & push (amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: meta
+        run: echo "image=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr 'A-Z' 'a-z')" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push runner
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runner
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ github.sha }}
+            ${{ steps.meta.outputs.image }}:latest
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            S3_ENDPOINT=${{ secrets.R2_ENDPOINT }}
+            SENTRY_DSN=${{ vars.SENTRY_DSN }}
+            NEXT_PUBLIC_SENTRY_DSN=${{ vars.SENTRY_DSN }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build & push tools
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: tools
+          push: true
+          tags: ${{ steps.meta.outputs.image }}:${{ github.sha }}-tools
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            S3_ENDPOINT=${{ secrets.R2_ENDPOINT }}
+            SENTRY_DSN=${{ vars.SENTRY_DSN }}
+            NEXT_PUBLIC_SENTRY_DSN=${{ vars.SENTRY_DSN }}
+          cache-from: type=gha
+
+  deploy:
+    name: deploy → VPS
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: infra/vps
+          persist-credentials: false
+
+      - name: SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_HOST_KEY: ${{ vars.VPS_HOST_KEY }}
+        run: |
+          [ -n "$VPS_SSH_KEY" ] && [ -n "$VPS_HOST" ] && [ -n "$VPS_HOST_KEY" ] || {
+            echo "::error::VPS_SSH_KEY (secret) yoki VPS_HOST / VPS_HOST_KEY (variables) berilmagan (docs/runbooks/vps.md)."
+            exit 1
+          }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_HOST_KEY" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CONFIG
+          Host vps
+            HostName $VPS_HOST
+            User blogdeploy
+            IdentityFile ~/.ssh/id_ed25519
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          CONFIG
+
+      - name: Sync compose file
+        run: ssh vps compose-sync < infra/vps/docker-compose.yml
+
+      - name: Deploy
+        id: deploy
+        env:
+          TAG: ${{ github.sha }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rc=0
+          printf '%s\n%s\n' "$GITHUB_ACTOR" "$GHCR_TOKEN" | ssh vps "deploy $TAG" || rc=$?
+          if [ "$rc" = 10 ]; then
+            echo "::notice::Baza hali bo'sh — avval 'VPS admin' → db-import, so'ng shu workflow'ni qayta ishga tushiring."
+            echo "skip_smoke=true" >> "$GITHUB_OUTPUT"
+          elif [ "$rc" != 0 ]; then
+            exit "$rc"
+          fi
+
+      - name: Smoke (https://blog.odya.uz/api/health)
+        if: steps.deploy.outputs.skip_smoke != 'true'
+        run: curl -fsS --retry 12 --retry-delay 10 --retry-all-errors https://blog.odya.uz/api/health
