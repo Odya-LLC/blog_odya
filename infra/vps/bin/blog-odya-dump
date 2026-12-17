@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# VPS bazasining oddiy SQL dump'i → stdout (restore/import formati: infra/backup/restore.sh, `blog-odya-ctl db-import`).
+# Struktura (infra/backup/backup.sh bilan bir xil mantiq): faqat `public` sxema + pg_trgm (indekslar unga bog'liq);
+# kengaytma boshqa sxemada bo'lsa (Supabase'dan kelgan baza: `extensions`) o'sha sxema boshida yaratiladi.
+#   birinchi qator: `-- blog-odya vps dump: server_version_num=N`; oxirgi qator: `-- blog-odya dump end`
+#   (faqat pg_dump muvaffaqiyatli tugasa) — chala oqimni aniqlash uchun.
+# Foydalanuvchilar: `blog-odya-ctl db-dump` (CI backup) va `blog-odya-backup` (kunlik lokal).
+set -euo pipefail
+
+cd /opt/blog-odya
+pg() { docker compose exec -T postgres "$@"; }
+q() { pg psql -U blog_odya -d blog_odya -X -v ON_ERROR_STOP=1 -At -c "$1"; }
+
+num="$(q 'show server_version_num')"
+ext_schema="$(q "select n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = 'pg_trgm'")"
+
+printf -- '-- blog-odya vps dump: server_version_num=%s\n' "$num"
+ext_args=()
+if [ -n "$ext_schema" ]; then
+  ext_args+=(--extension=pg_trgm)
+  [ "$ext_schema" = "public" ] || printf 'CREATE SCHEMA IF NOT EXISTS "%s";\n' "$ext_schema"
+fi
+pg pg_dump -U blog_odya -d blog_odya --format=plain --no-owner --no-privileges --schema=public "${ext_args[@]}"
+printf -- '-- blog-odya dump end\n'

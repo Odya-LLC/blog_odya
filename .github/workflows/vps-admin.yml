@@ -35,32 +35,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: infra/vps
+          sparse-checkout: |
+            infra/vps
+            .github/actions
           persist-credentials: false
 
-      - name: SSH
-        env:
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          VPS_HOST: ${{ vars.VPS_HOST }}
-          VPS_HOST_KEY: ${{ vars.VPS_HOST_KEY }}
-        run: |
-          [ -n "$VPS_SSH_KEY" ] && [ -n "$VPS_HOST" ] && [ -n "$VPS_HOST_KEY" ] || {
-            echo "::error::VPS_SSH_KEY (secret) yoki VPS_HOST / VPS_HOST_KEY (variables) berilmagan (docs/runbooks/vps.md)."
-            exit 1
-          }
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$VPS_HOST_KEY" > ~/.ssh/known_hosts
-          cat > ~/.ssh/config <<CONFIG
-          Host vps
-            HostName $VPS_HOST
-            User blogdeploy
-            IdentityFile ~/.ssh/id_ed25519
-            IdentitiesOnly yes
-            StrictHostKeyChecking yes
-            ServerAliveInterval 30
-          CONFIG
+      - uses: ./.github/actions/vps-ssh
+        with:
+          ssh-key: ${{ secrets.VPS_SSH_KEY }}
+          host: ${{ vars.VPS_HOST }}
+          host-key: ${{ vars.VPS_HOST_KEY }}
 
       - name: status
         if: inputs.action == 'status'

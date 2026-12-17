@@ -1,29 +1,23 @@
 #!/usr/bin/env bash
-# Postgres backup: pg_dump (plain SQL) | gzip | age → shifrlangan fayl (TZ §9.3, OBLOG-24).
+# Postgres backup: SQL dump (stdin) | gzip | age → shifrlangan fayl (TZ §9.3, OBLOG-24).
+# Manba — VPS: `blog-odya-ctl db-dump` (infra/vps/bin/blog-odya-dump): birinchi qator
+# `-- ...: server_version_num=N`, oxirgi — `-- blog-odya dump end` (pg_dump muvaffaqiyatli tugagan belgisi).
 # Ochiq SQL diskka YOZILMAYDI — oqim to'g'ridan-to'g'ri shifrlanadi. R2 ga yuklash —
 # .github/workflows/backup.yml (bu skript faqat faylni tayyorlaydi; lokal sinov ham shu skript).
 #
-#   DATABASE_URL=postgresql://... BACKUP_AGE_PUBLIC_KEY=age1... \
-#     infra/backup/backup.sh /tmp/2026-10-08.sql.gz.age
+#   ssh vps db-dump | BACKUP_AGE_PUBLIC_KEY=age1... infra/backup/backup.sh /tmp/2026-10-08.sql.gz.age
 #
 # Env:
-#   DATABASE_URL           [majburiy] manba (prod: DATABASE_URL_DIRECT_PROD — session pooler 5432)
 #   BACKUP_AGE_PUBLIC_KEY  [majburiy] age ochiq kaliti(lari), `age1...`; bir nechta — bo'shliq bilan
-#   BACKUP_SCHEMAS         [ixtiyoriy, default: public] dump qilinadigan sxemalar (bo'shliq bilan)
-#   BACKUP_EXTENSIONS      [ixtiyoriy, default: pg_trgm] ilova sxemasi bog'liq bo'lgan kengaytmalar
-#                          (dump'da `CREATE EXTENSION IF NOT EXISTS ... WITH SCHEMA <manbadagi>`)
 #
-# Stdout: `key=value` qatorlari (server_version, pg_dump_version, bytes, sha256) — sir yo'q.
-# Hech qachon `set -x` qo'ymang: ulanish satri parol bilan logga tushadi.
+# Stdout: `key=value` qatorlari (server_version_num, pg_dump_version, bytes, sha256) — sir yo'q.
+# Yuqoridagi `ssh | backup.sh` zanjirida `set -o pipefail` bo'lishi shart (ssh uzilsa — xato).
 set -euo pipefail
 
 out="${1:?Foydalanish: backup.sh <chiqish-fayli.sql.gz.age>}"
-: "${DATABASE_URL:?DATABASE_URL berilmagan}"
 : "${BACKUP_AGE_PUBLIC_KEY:?BACKUP_AGE_PUBLIC_KEY berilmagan}"
-schemas="${BACKUP_SCHEMAS:-public}"
-extensions="${BACKUP_EXTENSIONS-pg_trgm}"
 
-for bin in pg_dump psql gzip age; do
+for bin in gzip age awk; do
   command -v "$bin" >/dev/null || { echo "xato: '$bin' topilmadi" >&2; exit 1; }
 done
 
@@ -37,34 +31,10 @@ for key in $BACKUP_AGE_PUBLIC_KEY; do
 done
 [ "${#recipients[@]}" -gt 0 ] || { echo "xato: BACKUP_AGE_PUBLIC_KEY bo'sh" >&2; exit 1; }
 
-q() { psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -At -c "$1"; }
-
-server_num="$(q 'show server_version_num')"
-server_major=$((server_num / 10000))
-dump_major="$(pg_dump --version | sed -E 's/^[^0-9]*([0-9]+).*/\1/')"
-if [ "$dump_major" -lt "$server_major" ]; then
-  echo "xato: pg_dump $dump_major < server $server_major — postgresql-client-$server_major o'rnating" >&2
-  exit 1
-fi
-
-schema_args=()
-for s in $schemas; do schema_args+=(--schema="$s"); done
-
-# `--schema` bilan pg_dump kengaytmalarni tashlab ketadi, lekin indekslar ularga bog'liq
-# (posts_locales_search_title_trgm_idx → gin_trgm_ops). `--extension` bilan qo'shamiz: pg_dump
-# `CREATE EXTENSION IF NOT EXISTS ... WITH SCHEMA <manbadagi>` ni to'g'ri joyga yozadi. Kengaytma
-# dump qilinmaydigan sxemada bo'lsa (Supabase: `extensions`), o'sha sxema boshida yaratiladi.
-ext_args=()
-preamble=""
-for ext in $extensions; do
-  ext_schema="$(q "select n.nspname from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = '$ext'")"
-  [ -n "$ext_schema" ] || continue
-  ext_args+=(--extension="$ext")
-  case " $schemas " in
-    *" $ext_schema "*) ;;
-    *) preamble+="CREATE SCHEMA IF NOT EXISTS \"$ext_schema\";"$'\n' ;;
-  esac
-done
+IFS= read -r header || { echo "xato: dump oqimi bo'sh" >&2; exit 1; }
+server_num="$(printf '%s' "$header" | sed -nE 's/.*server_version_num=([0-9]+).*/\1/p')"
+[[ "$server_num" =~ ^[0-9]+$ ]] || { echo "xato: dump sarlavhasi noto'g'ri (server_version_num yo'q)" >&2; exit 1; }
+dump_major=$((server_num / 10000))
 
 mkdir -p "$(dirname "$out")"
 tmp="$out.partial"
@@ -72,10 +42,9 @@ trap 'rm -f "$tmp"' EXIT
 
 {
   printf -- '-- blog-odya backup (infra/backup/backup.sh), %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  printf -- '-- server_version_num=%s, pg_dump=%s, schemas=%s\n' "$server_num" "$dump_major" "$schemas"
-  printf '%s' "$preamble"
-  pg_dump --dbname="$DATABASE_URL" --format=plain --no-owner --no-privileges \
-    "${schema_args[@]}" "${ext_args[@]}"
+  printf -- '-- server_version_num=%s, pg_dump=%s, schemas=public\n' "$server_num" "$dump_major"
+  # Oxirgi qator tugallanish belgisi bo'lishi shart — aks holda oqim chala uzilgan.
+  awk '{ print } { last = $0 } END { if (last != "-- blog-odya dump end") exit 3 }'
 } | gzip -6 | age "${recipients[@]}" -o "$tmp"
 
 mv "$tmp" "$out"

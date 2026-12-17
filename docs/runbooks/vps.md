@@ -110,15 +110,15 @@ Supabase `pg_cron` o'rniga VPS'dagi timer'lar (`infra/vps/systemd/`, skriptlar �
 | `blog-odya-jobs-scrape` | :05 va :35 | `POST /api/jobs/run?mode=scrape` (yangiliklar) |
 | `blog-odya-backup` | har kuni 02:30 UTC | `pg_dump | gzip` → `/opt/blog-odya/backups/db-<sana>.sql.gz`, 7 kun |
 
-O'rnatish (root): `blog-odya-job` va `blog-odya-backup` ni `/usr/local/sbin/` ga (root egasi, 755), `*.service`/`*.timer` ni
+O'rnatish (root): `blog-odya-job`, `blog-odya-dump` va `blog-odya-backup` ni `/usr/local/sbin/` ga (root egasi, 755), `*.service`/`*.timer` ni
 `/etc/systemd/system/` ga qo'ying, `systemctl daemon-reload && systemctl enable --now blog-odya-jobs-publish.timer
 blog-odya-jobs-scrape.timer blog-odya-backup.timer`. Tekshiruv: `systemctl list-timers 'blog-odya-*'`,
 `journalctl -u 'blog-odya-jobs@*' -n 20`. `JOBS_SECRET` — `/opt/blog-odya/.env` dan (Supabase Vault'dagi eski sir endi kerak emas).
 
-**Lokal backup serverning o'zida** — server yo'qolsa u ham yo'qoladi. Tashqi (R2, `age` bilan shifrlangan) nusxa hali yo'q:
-`infra/backup/backup.sh` mantiqini VPS'ga ko'chirish keyingi qadam.
+Lokal backup serverning o'zida (7 kun). **Tashqi nusxa:** `backup.yml` har kuni VPS'dan SSH orqali (`blog-odya-ctl db-dump`)
+dump oladi, `age` bilan shifrlab R2 `blog-odya-backups`'ga yuklaydi (docs/runbooks/restore.md). Bir martalik buyruqlar
+(`seed-prod`, `cyrl-resync`, `media-regenerate` workflow'lari) ham VPS'da `tools` konteynerida ishlaydi.
 
 ## Keyingi qadamlar (alohida PR'lar)
 
-1. Tashqi (R2, shifrlangan) backup; `seed-prod`, `backup`, `cyrl-resync`, `media-regenerate` ni VPS'dagi bazaga moslash.
-2. Vercel/Supabase havolalarini README, TZ va runbook'lardan olib tashlash; `vercel.json`, `lighthouse-preview.yml`, `cron.sql`.
+1. Vercel/Supabase havolalarini README, TZ va runbook'lardan olib tashlash; `vercel.json`, `lighthouse-preview.yml`, `cron.sql`.
