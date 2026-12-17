@@ -18,6 +18,7 @@
 | 1.0 | 2026-09-23 | Birinchi qoralama |
 | 1.1 | 2026-09-23 | Egasining javoblari: domen `blog.odya.uz`; faktlar asosida qayta yozish modeli tasdiqlandi; manbalar va stek tasdiqlandi; rollar soddalashtirildi (admin + editor, ikkalasida publish huquqi bor); **lotin + kirill** versiyalari (avtomatik transliteratsiya, `/kr/` URL'lar); **boshlang'ich hosting: Vercel + Supabase Postgres + Cloudflare R2**, keyin Contabo'ga ko'chish yo'li; **server tomonidagi LLM pipeline olib tashlandi** — AI qayta yozish MCP orqali (Claude obunasidagi agent) yoki editor tomonidan qo'lda; **MCP server va Telegram avtopost MVP'ga o'tkazildi**; Redis/BullMQ o'rniga MVP'da Payload Jobs Queue (Postgres) |
 | 1.2 | 2026-09-23 | Egasining 2-javoblari: **bepul tariflar** (Vercel Hobby, Supabase Free, Cloudflare R2 free) — 3.7 qayta yozildi, bepul limitlar va yangilash triggerlari; scheduler — Supabase `pg_cron` + `pg_net` (Vercel Hobby cron kuniga 1 marta); DB hajmini tejash (raw/extracted HTML — R2'da, qisqa TTL, versiyalar cheklovi); brend **"Blog Odya"** (logo yo'q — dizayn vazifasi); **ikkita Telegram kanal** (lotin va kirill); kirill avtomatikasiga ishoniladi (majburiy tekshiruv yo'q); kunlik kvota yo'q; editorlar va obuna — admin panel orqali, taxmin shart emas; **kategoriyalar ro'yxati** (10.4) va **dizayn yo'nalishi** (12-bo'lim); barcha `[Taxmin]` belgilari olib tashlandi |
+| 1.3 | 2026-12-17 | **Hosting o'z VPS'ga ko'chirildi** (Vercel Hobby hisobi bloklandi — limit tugagan): Next.js + Payload va Postgres 17 — Docker Compose, nginx + Cloudflare (proxy), image — GitHub Actions → GHCR → SSH deploy (`blog-odya-ctl`); scheduler — systemd timer'lar (`pg_cron` o'rniga); backup — VPS'dan `age` bilan R2'ga + 7 kunlik lokal. 3.7 bo'limi MVP davri uchun tarixiy; amaldagi tavsif — `docs/runbooks/vps.md`, README |
 
 ---
 
@@ -138,7 +139,7 @@ Majburiy qoidalar (stil qo'llanma va MCP ko'rsatmalariga kiritiladi):
 | AI qayta yozish | **MCP server** (`mcp-handler` + `@modelcontextprotocol/sdk`, Next.js route `/api/mcp`) → Claude obunasidagi agent (Claude Code / Claude Desktop) | Server tomonida LLM chaqiruvi yo'q |
 | Telegram | **grammY** (Bot API), bitta bot — ikkala kanalda (lotin, kirill) admin | MVP |
 | Monorepo | pnpm workspaces + Turborepo: `apps/web`, `packages/shared`; `apps/worker` — Contabo bosqichida | |
-| Hosting | MVP: **Vercel Hobby** + Supabase Free + Cloudflare (DNS, R2) — **$0/oy**; keyin: Vercel Pro yoki **Contabo** VPS, Docker Compose + Traefik | 3.7 va 9.7 bo'limlar |
+| Hosting | **O'z VPS** (1.3): Docker Compose (web + Postgres 17), nginx, Cloudflare (DNS/proxy, R2); MVP davrida Vercel Hobby + Supabase Free edi | `docs/runbooks/vps.md`; 3.7 va 9.7 — tarixiy |
 | CI/CD | GitHub Actions (lint, typecheck, test) + Vercel Git integratsiyasi (preview har bir PR uchun) | |
 | Monitoring | Sentry (bepul tarif), UptimeRobot (bepul tarif), Vercel Web Analytics (Hobby kvotasi doirasida) | |
 | Analitika | GA4 + Yandex Metrica + Google Search Console + Yandex Webmaster | |
@@ -272,6 +273,8 @@ Har bir bosqich — alohida Payload **task**, `scrapeItem` **workflow** ularni k
 | MCP agent | Agent **faqat lotin** yozadi; kirill avtomatik. `preview_cyrillic` tool orqali natijani ko'rish mumkin |
 
 ### 3.7. Hosting: MVP bepul tariflarda (Vercel Hobby + Supabase Free + R2) va keyingi yo'l
+
+> **Holat (1.3, 2026-12-17):** bu bo'lim MVP davrini tasvirlaydi — loyiha o'z VPS'ga ko'chirilgan (Docker Compose + nginx + Cloudflare, scheduler — systemd timer'lar). Amaldagi tavsif va jarayonlar: [`docs/runbooks/vps.md`](runbooks/vps.md).
 
 > **Egasining qarori (1.2):** hisoblar (Vercel, Supabase, Cloudflare) ochilgan; **hozircha bepul tariflar**.
 > Hosting xarajati — **$0/oy** (faqat domen `odya.uz` to'lovi). Pullik tarifga o'tish — 3.7.2 dagi triggerlar bo'yicha.

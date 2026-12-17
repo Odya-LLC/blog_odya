@@ -12,10 +12,10 @@ TZ §9.2, §9.4, §9.5, §3.7.2. Kod: `apps/web/src/config/security-headers.ts`,
 { "status": "ok", "db": "ok", "dbLatencyMs": 3, "version": "0.1.0+abc1234", "time": "2026-09-27T10:00:00.000Z" }
 ```
 
-- `200` — ilova va DB ishlayapti; `503` — DB javob bermayapti (Supabase pauza, uzilish, timeout):
+- `200` — ilova va DB ishlayapti; `503` — DB javob bermayapti (Postgres konteyneri to'xtagan, uzilish, timeout):
   `{"status":"error","db":"error","error":"ECONNREFUSED" | "timeout" | …}` (xato kodi, sirlar/host yo'q).
-- `version` — `apps/web/package.json` versiyasi + `VERCEL_GIT_COMMIT_SHA` (7 belgi); `Cache-Control: no-store`.
-- Har so'rov DB'ga tegadi — Supabase Free loyihasi "faol" qoladi (7 kunlik pauza, TZ §3.7.2).
+- `version` — `apps/web/package.json` versiyasi + `GIT_SHA` (Docker build-arg; Vercel'da `VERCEL_GIT_COMMIT_SHA`), 7 belgi; `Cache-Control: no-store`.
+- Har so'rov DB'ga tegadi — DB uzilishi darhol ko'rinadi.
 
 **UptimeRobot (bepul) sozlash** (egasi):
 
@@ -26,12 +26,12 @@ TZ §9.2, §9.4, §9.5, §3.7.2. Kod: `apps/web/src/config/security-headers.ts`,
 | MCP | HTTP(s) | `https://blog.odya.uz/api/mcp` | 5 daq | `GET` — 200 (TZ §9.4) |
 
 Alert contacts: email + Telegram (UptimeRobot → *Integrations* → Telegram). Health DOWN bo'lsa:
-Supabase Dashboard'da loyiha holati (Paused → *Restore*), keyin Vercel Logs.
+VPS'da: `ssh` → `docker compose -f /opt/blog-odya/docker-compose.yml ps` va `logs --tail 100 web postgres` (yoki `gh workflow run "VPS admin" -f action=status`).
 
 ## 2. Sentry
 
 Production'da yoqilgan va tekshirilgan — [Production holati](#production-holati-2026-10-05-oblog-58).
-Yoqish — Vercel Environment Variables (Production; xohlasangiz Preview):
+Yoqish — runtime: VPS'dagi `/opt/blog-odya/.env`; build (brauzer DSN'i, CSP, source map): GitHub **variable** `SENTRY_DSN` (deploy.yml uni build-arg qiladi) va secret'lar:
 
 | O'zgaruvchi | Qayerda | Nima uchun |
 |---|---|---|
@@ -70,8 +70,7 @@ Brauzer sinovi: sayt konsolida `setTimeout(() => { throw new Error('test') })` �
 ### Production holati (2026-10-05, OBLOG-58)
 
 Sozlash (egasi): Sentry loyihasi yaratildi, region — DE (ingest `o4508244671463424.ingest.de.sentry.io`,
-CSP `connect-src` da). Vercel Environment Variables — **Production + Preview**: `SENTRY_DSN`,
-`SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` (qiymatlar faqat Vercel'da). O'zgaruvchilardan keyin
+CSP `connect-src` da). O'zgaruvchilar (`SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`) o'sha paytda Vercel'da edi; VPS'ga o'tishda `SENTRY_DSN` GitHub variable'ga va VPS `.env` ga ko'chiriladi. O'zgaruvchilardan keyin
 qayta deploy qilindi (CSP va brauzer DSN'i build vaqtida hisoblanadi).
 
 | # | Tekshiruv | Natija | Kim |
@@ -87,8 +86,8 @@ qayta deploy qilindi (CSP va brauzer DSN'i build vaqtida hisoblanadi).
 - **JS byudjeti:** brauzer SDK birinchi xatoda lazy yuklanadi — first-load JS'ga ta'sir yo'q (146 KB,
   OBLOG-69/68 da DSN'siz o'lchangan; DSN bilan ham SDK faqat xatoda yuklanadi).
 - **Qayta sinash:** yuqoridagi "Qabul sinovi" (server — `curl`, brauzer — konsolda `throw`).
-- **Source map'lar ishlamay qolsa** (stack trace'da minifikatsiyalangan `chunks/*.js`): Vercel build
-  log'ida Sentry source map yuklash qadamini tekshiring (xato/ogohlantirish); `SENTRY_AUTH_TOKEN`
+- **Source map'lar ishlamay qolsa** (stack trace'da minifikatsiyalangan `chunks/*.js`): deploy workflow'ining
+  build log'ida Sentry source map yuklash qadamini tekshiring (xato/ogohlantirish); `SENTRY_AUTH_TOKEN`
   muddati va scope'lari — `project:releases`, `org:read`; `SENTRY_ORG`/`SENTRY_PROJECT` slug'lari
   Sentry'dagi bilan bir xilmi. Tuzatgandan keyin — qayta deploy.
 
@@ -112,7 +111,7 @@ qayta deploy qilindi (CSP va brauzer DSN'i build vaqtida hisoblanadi).
 | `frame-src` | YouTube (nocookie), X, `t.me`, Telegram, Metrica | `'self'` |
 
 `'unsafe-inline'` skriptlar uchun kerak: Next.js RSC payload va tema skripti nonce'siz (nonce sahifalarni
-dinamik qilib ISR keshini buzadi). Preview'da (`VERCEL_ENV=preview`) `vercel.live` qo'shiladi; HTTPS
+dinamik qilib ISR keshini buzadi). Vercel Preview'da (`VERCEL_ENV=preview`) `vercel.live` qo'shilardi (VPS'da yo'q); HTTPS
 saytda `upgrade-insecure-requests`. Qiymatlar **build vaqtida** hisoblanadi (`MEDIA_PUBLIC_URL`,
 `S3_ENDPOINT`, `SENTRY_DSN`) — o'zgarsa qayta deploy.
 

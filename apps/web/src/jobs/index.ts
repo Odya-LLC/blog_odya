@@ -31,10 +31,9 @@ const AUTORUN_PUBLISH_DEADLINE_MS = 45_000
  * Payload Jobs registri (TZ §3.5, §10.14).
  *
  * `JOBS_MODE` (TZ §3.7.3) — scheduler tanlovi, kod bir xil:
- * - `endpoint` (Vercel): job'larni tashqi scheduler ishga tushiradi — Supabase pg_cron + pg_net:
- *   har 10 daqiqada `POST /api/jobs/run?mode=publish` (nashr), har 30 daqiqada `?mode=scrape`
- *   (yangiliklar) — `infra/supabase/cron.sql`, OBLOG-110; zaxira — GitHub Actions
- *   (`.github/workflows/jobs-fallback.yml`). Serverless'da `autoRun` ishlatilmaydi.
+ * - `endpoint` (VPS, hozirgi): job'larni tashqi scheduler ishga tushiradi — systemd timer'lar
+ *   (`infra/vps/systemd/`): har 10 daqiqada `POST /api/jobs/run?mode=publish` (nashr), har 30
+ *   daqiqada `?mode=scrape` (yangiliklar), OBLOG-110. `autoRun` ishlatilmaydi.
  * - `autorun` (Contabo worker, doimiy jarayon): Payload har daqiqada o'zi ishga tushiradi;
  *   har tick oldidan nashr job'lari ketma-ket bajariladi va muddati kelgan `feed.poll` lar
  *   navbatga qo'yiladi.

@@ -121,4 +121,4 @@ dump oladi, `age` bilan shifrlab R2 `blog-odya-backups`'ga yuklaydi (docs/runboo
 
 ## Keyingi qadamlar (alohida PR'lar)
 
-1. Vercel/Supabase havolalarini README, TZ va runbook'lardan olib tashlash; `vercel.json`, `lighthouse-preview.yml`, `cron.sql`.
+1. Supabase loyihasini va `vps-admin` dagi `db-import` amalini o'chirish (zaxira muddati o'tgach); `lighthouserc.cjs`/`VERCEL_*` kod mosligini tozalash.

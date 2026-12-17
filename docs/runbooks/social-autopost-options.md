@@ -157,8 +157,8 @@ Rollout: avtopost default o'chiq → test hisoblarida 5 ta qo'lda tasdiqlangan p
    8. Scenario settings: **Sequential processing** yoqilsin (postlar tartib bilan, parallel emas).
 5. **Webhook URL va sirni tizimga berish.** Ikki yo'l (biri yetarli):
    - Admin → **Ijtimoiy tarmoqlar (Make)** → "Make webhook URL" maydoniga yopishtiring (darhol ishlaydi, redeploy kerak emas); yoki
-   - Vercel → Project → Settings → Environment Variables (**Production**): `MAKE_WEBHOOK_URL`.
-   - Imzo uchun (tavsiya): `MAKE_WEBHOOK_SECRET` = `openssl rand -hex 32` natijasi — **faqat Vercel env**'da (admin'da saqlanmaydi), qo'shilgach redeploy.
+   - VPS'dagi `/opt/blog-odya/.env`: `MAKE_WEBHOOK_URL` (yoki GitHub → `VPS admin`/`env-set`).
+   - Imzo uchun (tavsiya): `MAKE_WEBHOOK_SECRET` = `openssl rand -hex 32` natijasi — **faqat VPS `.env`**'da (admin'da saqlanmaydi), qo'shilgach `docker compose up -d web`.
 6. **Maydonlarni xaritalash (post chop etmasdan).** Make'da webhook modulini oching → **Redetermine data structure** (tinglash rejimi) → Odya admin'ida istalgan **chop etilgan** postni oching → yon panel "Instagram / Make" → **Sinov yuborish**. Make "Successfully determined" deydi — endi 4-qadamdagi modullarda maydonlar ro'yxatdan tanlanadi. Admin'da natija (HTTP 200) toast'da ko'rinadi.
 7. **Sinov ishga tushirish.** Make'da **Run once** → admin'da yana "Sinov yuborish" → ssenariy oqimini ko'ring: filtr `test=true` ni to'xtatishi kerak (Instagram'ga hech narsa chiqmaydi). Haqiqiy postni tekshirish uchun filtrni vaqtincha o'chirib, test Instagram hisobida sinab ko'rish mumkin.
 8. **Yoqish.** Make'da ssenariy **ON** (Scheduling: Immediately). Admin → Ijtimoiy tarmoqlar (Make) → **Make'ga yuborish yoqilgan** ✓, "Qaysi yozuv(lar)" — odatda faqat Lotin; Instagram rasmi — **vertikal (4:5)**, standart va tavsiya (pastdagi «Profil to'ri (3:4)»); heshteglar soni (brend bilan, ≤ 15); brend heshtegi `#BlogOdya`; chaqiruv qatori.
@@ -366,7 +366,7 @@ Keyingi modullarda maydonlar Parse JSON chiqishidan olinadi. Bu variant +1 kredi
 
 | Belgi | Sabab / yechim |
 | --- | --- |
-| Panelda "Make o'chiq" yoki "Webhook URL sozlanmagan" | Admin → Ijtimoiy tarmoqlar (Make): yoqing va URL'ni kiriting (yoki Vercel `MAKE_WEBHOOK_URL` + redeploy). |
+| Panelda "Make o'chiq" yoki "Webhook URL sozlanmagan" | Admin → Ijtimoiy tarmoqlar (Make): yoqing va URL'ni kiriting (yoki VPS `.env` da `MAKE_WEBHOOK_URL` + `docker compose up -d web`). |
 | "Xato: Make: webhook topilmadi (410/404)" | Make'da webhook o'chirilgan yoki URL eskirgan → yangi URL'ni kiriting, so'ng panelda "Make'ga yuborish". |
 | "Qayta urinish kutilmoqda … 429/5xx" | Make vaqtincha band — tizim 1/5/15 daqiqada o'zi qayta urinadi; oxirida Telegram'ga ogohlantirish. |
 | Make'ga keldi, lekin Instagram'da yo'q | Make → History'dagi xato: token muddati tugagan (Connections → Reauthorize), Instagram Business emas, Page bog'lanmagan, rasm URL'i ochilmayapti (`instagram.imageUrl` ni brauzerda oching — JPEG ko'rinishi kerak), 24 soatlik limit. |

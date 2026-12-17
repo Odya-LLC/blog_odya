@@ -58,7 +58,7 @@ Sayt ishlashi uchun quyidagi xizmatlardan foydalaniladi. Ular oʻz maxfiylik siy
 
 - Google Analytics va Google Search Console (Google LLC) — analitika;
 - Yandex Metrica va Yandex Webmaster (Yandex) — analitika;
-- Vercel — Saytni joylashtirish (hosting);
+- VPS provayderimiz — Saytni joylashtirish (hosting);
 - Cloudflare — kontentni yetkazib berish tarmogʻi (CDN) va rasmlarni saqlash;
 - Telegram — kanallarimiz (Telegramdagi faoliyatingiz Telegram maxfiylik siyosatiga boʻysunadi).
 

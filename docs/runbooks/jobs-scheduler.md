@@ -1,15 +1,15 @@
-# Runbook: fon vazifalar scheduler'i (pg_cron → `/api/jobs/run`)
+# Runbook: fon vazifalar scheduler'i (systemd timer → `/api/jobs/run`)
 
-TZ §3.5, §3.7.1, §3.7.2. Kod: `apps/web/src/jobs/`, endpoint: `apps/web/src/app/(payload)/api/jobs/run/route.ts`, SQL: `infra/supabase/cron.sql`, zaxira: `.github/workflows/jobs-fallback.yml`.
+TZ §3.5, §3.7.1, §3.7.2. Kod: `apps/web/src/jobs/`, endpoint: `apps/web/src/app/(payload)/api/jobs/run/route.ts`, timer'lar: `infra/vps/systemd/`, chaqiruvchi: `infra/vps/bin/blog-odya-job` (o'rnatish — [vps.md](vps.md) §7).
 
 ## Qanday ishlaydi
 
 Ikki kadens (OBLOG-110) — nashr va yangiliklar bir-biriga xalaqit bermaydi:
 
-| pg_cron job | Jadval | Chaqiruv | Nima qiladi |
+| systemd timer | Jadval | Chaqiruv | Nima qiladi |
 | --- | --- | --- | --- |
-| `blog-odya-jobs-publish` | `*/10 * * * *` (har 10 daqiqa) | `POST /api/jobs/run?mode=publish` | Faqat **nashr**: vaqti kelgan rejalashtirilgan postlar (`schedulePublish`) va ulardan keyingi `telegram.post`, `telegram.digestEdit`, `make.webhook`, `indexnow.submit`; slot vaqti kelgan bo'lsa — **Telegram dayjesti** (OBLOG-116) va **Instagram dayjest karuseli** (OBLOG-118, Make) |
-| `blog-odya-jobs-scrape` | `5,35 * * * *` (har 30 daqiqa) | `POST /api/jobs/run?mode=scrape` | **Yangiliklar**: `feed.poll` → `scrapeItem`, kunlik `maintenance.cleanup`, ogohlantirishlar, "yangi yangiliklar" xabari |
+| `blog-odya-jobs-publish` | `OnCalendar=*:0/10:00` (har 10 daqiqa) | `POST /api/jobs/run?mode=publish` | Faqat **nashr**: vaqti kelgan rejalashtirilgan postlar (`schedulePublish`) va ulardan keyingi `telegram.post`, `telegram.digestEdit`, `make.webhook`, `indexnow.submit`; slot vaqti kelgan bo'lsa — **Telegram dayjesti** (OBLOG-116) va **Instagram dayjest karuseli** (OBLOG-118, Make) |
+| `blog-odya-jobs-scrape` | `OnCalendar=*:05,35:00` (har 30 daqiqa) | `POST /api/jobs/run?mode=scrape` | **Yangiliklar**: `feed.poll` → `scrapeItem`, kunlik `maintenance.cleanup`, ogohlantirishlar, "yangi yangiliklar" xabari |
 
 `mode` siz chaqiruv (`all` — eski yagona jadval, GitHub zaxirasi, qo'lda `curl`) ikkalasini bajaradi: **avval nashr,
 keyin scraping**. Scraping :05 va :35 da — nashr chaqiruvlari (:00, :10, …) bilan ustma-ust tushmaydi.
@@ -66,28 +66,22 @@ barcha o'qishlar shu tranzaksiyada (`req`, `apps/web/src/lib/hookReq.ts`), nashr
   `scrapeItem` har bosqich (extract, dedupe, classify) oldidan run deadline'igacha ≥ 5 s qolganini tekshiradi;
   qolmasa — bajarilgan bosqichlar natijasi (`input.resume`) bilan yangi job navbatga qo'yiladi (joriy job
   muvaffaqiyatli tugaydi, retry sarflanmaydi, sahifa qayta yuklanmaydi).
-- `JOBS_MODE=autorun` (Contabo worker) — Payload har daqiqada o'zi ishga tushiradi (har tick oldidan nashr
-  job'lari ketma-ket bajariladi); pg_cron o'chiriladi.
+- `JOBS_MODE=autorun` — Payload har daqiqada o'zi ishga tushiradi (har tick oldidan nashr
+  job'lari ketma-ket bajariladi); systemd timer'lar o'chiriladi (`systemctl disable --now blog-odya-jobs-*.timer`).
 
 ## Birinchi sozlash (egasi, production)
 
-1. **Sir yaratish:** `openssl rand -hex 32`.
-2. **Function region = DB region.** Supabase loyihasi `ap-south-1` (Mumbai) da — Vercel funksiyalari `bom1` (Mumbai)
-   da ishlashi shart: `apps/web/vercel.json` → `"regions": ["bom1"]` (Vercel project Root Directory — `apps/web`).
-   Tekshiruv: Vercel → Project → Settings → Functions → Function Region = `bom1`; deploy log'idagi funksiyalar va
-   Vercel Logs'dagi `POST /api/jobs/run` qatorida region `bom1`. Default `iad1` (Washington) ↔ Mumbai — har SQL
-   so'rovi ~200+ ms: sovuq start + pre-step'larning o'zi ~16 s, chaqiruv 60 s da `504` bilan uzilgan (OBLOG-33).
-   Supabase regioni o'zgarsa — `vercel.json` ni ham yangilang (mos region: Supabase → Settings → General, Vercel
-   region ro'yxati — vercel.com/docs/regions).
-3. **Vercel** → Project → Settings → Environment Variables → **Production**: `JOBS_SECRET=<sir>` (`JOBS_MODE` — `endpoint` yoki bo'sh), `S3_RAW_BUCKET=blog-odya-raw` (yopiq R2 bucket, ommaviy domensiz; Lifecycle rule — 30 kundan keyin o'chirish; R2 tokeni shu bucket'ga yozish/o'qish huquqi bilan). Preview scope'ga qo'ymang. Redeploy.
-4. **Tekshiruv (qo'lda):**
+1. **Sir:** `JOBS_SECRET` (`openssl rand -hex 32`) VPS'dagi `/opt/blog-odya/.env` da (`JOBS_MODE=endpoint`,
+   `S3_RAW_BUCKET=blog-odya-raw` — yopiq R2 bucket, ommaviy domensiz; Lifecycle rule — 30 kundan keyin o'chirish;
+   R2 tokeni shu bucket'ga yozish/o'qish huquqi bilan).
+2. **Timer'lar:** [vps.md](vps.md) §7 — `blog-odya-job` skripti va `blog-odya-jobs-publish/scrape.timer`
+   o'rnatiladi va yoqiladi (`systemctl enable --now`).
+3. **Tekshiruv (qo'lda, VPS'da):**
    ```bash
-   curl -sS -X POST -H "Authorization: Bearer <sir>" https://blog.odya.uz/api/jobs/run
-   # → {"ok":true,"mode":"all","enqueued":6,...}
-   curl -sS -X POST -H "Authorization: Bearer <sir>" 'https://blog.odya.uz/api/jobs/run?mode=publish'
+   sudo systemctl start blog-odya-jobs@publish.service     # bir martalik chaqiruv
+   journalctl -u 'blog-odya-jobs@*' -n 20 --no-pager -o cat | grep '^{'
    # → {"ok":true,"mode":"publish","phases":{"publish":{...},"scrape":null},...}
-   curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H "Authorization: Bearer wrong" https://blog.odya.uz/api/jobs/run
-   # → 401
+   systemctl list-timers 'blog-odya-*'                      # keyingi ishga tushish vaqtlari
    ```
    Manbalar bazada bo'lishi kerak — prod seed GitHub Actions orqali (demo kontentsiz, idempotent):
    ```bash
@@ -95,38 +89,16 @@ barcha o'qishlar shu tranzaksiyada (`req`, `apps/web/src/lib/hookReq.ts`), nashr
    gh run watch "$(gh run list --workflow seed-prod --limit 1 --json databaseId -q '.[0].databaseId')"
    ```
    Run'ning Summary'sida: `Manbalar: +7, mavjud 0` (qayta ishga tushirilsa — `+0, mavjud 7`), `Demo kontent o'tkazib yuborildi`.
-   Batafsil (sirlar, huquqiy sahifa o'rinbosarlari) — README → "Prod seed".
-5. **Supabase** → SQL Editor:
-   1. `infra/supabase/cron.sql` boshidagi **1-qadam** — Vault'ga URL va sirni qo'shing (qiymatlarni faqat SQL Editor'da yozing, repo'ga emas).
-   2. `infra/supabase/cron.sql` ni to'liq ishga tushiring (Database → Extensions'da `pg_cron` va `pg_net` avtomatik yoqiladi).
-6. **30–40 daqiqadan keyin tekshiring:**
-   ```sql
-   select jobname, schedule, active from cron.job where jobname like 'blog-odya-%';
-   -- blog-odya-jobs-publish | */10 * * * *  ; blog-odya-jobs-scrape | 5,35 * * * *  ; blog-odya-cron-cleanup
-   select j.jobname, d.status, d.return_message, d.start_time
-     from cron.job_run_details d join cron.job j using (jobid)
-     where j.jobname in ('blog-odya-jobs-publish', 'blog-odya-jobs-scrape')
-     order by d.start_time desc limit 10;
-   select status_code, left(content, 300), error_msg, created
-     from net._http_response order by created desc limit 10;
-   ```
-   Vercel → Project → Logs: `POST /api/jobs/run?mode=publish` har 10 daqiqada, `?mode=scrape` — :05 va :35 da,
-   `200`. Admin → Scraping → Yig'ilgan elementlar — yangi yozuvlar (`Navbatda` holati).
-
-### OBLOG-110 gacha o'rnatilgan scheduler'ni yangilash
-
-Eski `cron.sql` bitta `blog-odya-jobs-run` (`*/10`, rejimsiz) yaratgan. Deploy'dan keyin (yangi kod `?mode=` ni
-tushunadi) Supabase → SQL Editor'da **yangi `infra/supabase/cron.sql` ni to'liq** ishga tushiring — Vault sirlari
-o'zgarmaydi (1-qadam qayta kerak emas), eski job o'chiriladi, ikkita yangisi yaratiladi. Deploy'dan oldin
-ishga tushirilsa ham xavfsiz: eski kod `?mode=` ni e'tiborsiz qoldiradi (har chaqiruv — hammasi, avvalgidek).
-Agar nosozlik paytida admin → Scraping sozlamalari → `jobsBatchLimit` vaqtincha kamaytirilgan bo'lsa (masalan 1) —
-qaytaring (default **10**): endi u faqat scraping'ga ta'sir qiladi, nashr baribir ketma-ket.
+   Batafsil — README → "Prod seed".
+4. **30–40 daqiqadan keyin tekshiring:** `journalctl -u 'blog-odya-jobs@*' --since -1h` — har 10 daqiqada `mode=publish`,
+   :05 va :35 da `mode=scrape`, javoblar `"ok":true`. Admin → Scraping → Yig'ilgan elementlar — yangi yozuvlar
+   (`Navbatda` holati).
 
 ## Sirni almashtirish (rotation)
 
-1. Yangi sir → Vercel `JOBS_SECRET` (Production) → redeploy.
-2. Supabase SQL Editor: `select vault.update_secret((select id from vault.secrets where name = 'blog_odya_jobs_secret'), '<yangi sir>');`
-3. GitHub zaxira ishlatilsa — repo secret `JOBS_SECRET` ni ham yangilang.
+1. VPS'dagi `/opt/blog-odya/.env` da `JOBS_SECRET` ni almashtiring.
+2. `cd /opt/blog-odya && docker compose up -d web` (konteyner yangi sirni oladi). Timer (`blog-odya-job`) sirni har chaqiruvda `.env` dan
+   o'qiydi — alohida yangilash shart emas.
 
 Oraliqda (1–2 qadam orasida) chaqiruvlar `401` oladi — keyingi tick'da tiklanadi.
 
@@ -134,13 +106,13 @@ Oraliqda (1–2 qadam orasida) chaqiruvlar `401` oladi — keyingi tick'da tikla
 
 | Belgi | Sabab / yechim |
 | --- | --- |
-| `net._http_response.status_code = 401` | Vault'dagi sir Vercel'dagidan farq qiladi — rotation bo'limi |
-| `503` | Vercel Production'da `JOBS_SECRET` yo'q |
-| `status_code` bo'sh, `error_msg` = timeout | Endpoint 65 s da javob bermadi — Vercel Logs'da function timeout'ni tekshiring (keyingi qator) |
-| Vercel Logs: `504`, `FUNCTION_INVOCATION_TIMEOUT` / `Task timed out after 60 seconds` | 1) **Region**: log qatoridagi function region Supabase regioniga mos emas (`iad1` ↔ `ap-south-1`) — har so'rov ~200 ms, sovuq start + pre-step'larning o'zi o'nlab soniya. `apps/web/vercel.json` → `regions: ["bom1"]`, redeploy (yuqoridagi 2-qadam). 2) **Pool**: logda `timeout exceeded when trying to connect` / `cannot begin transaction` — parallel job'lar 3 ulanishli pool'ni to'sgan (keyingi qator). 3) Byudjet so'rov boshidan hisoblanadi (≤ 35 + 10 + 5 s) — agar baribir 60 s oshsa, javobdagi `durationMs` va logdagi bosqich vaqtlarini solishtiring; `jobsDeadlineSec` ni kamaytirish mumkin |
+| journal: `curl: (22) … 401` | `.env` dagi `JOBS_SECRET` ishlayotgan konteynerdagidan farq qiladi — `docker compose up -d web` (rotation bo'limi) |
+| `503` | VPS `.env` da `JOBS_SECRET` yo'q |
+| journal: `curl: (28)` (timeout, 75 s) | Endpoint javob bermadi — `docker compose logs --tail 100 web` (keyingi qator) |
+| Timeout / `504` (Cloudflare 524) yoki chaqiruv uzoq davom etadi | 1) **Pool**: logda `timeout exceeded when trying to connect` / `cannot begin transaction` — parallel job'lar 3 ulanishli pool'ni to'sgan (keyingi qator). 2) Byudjet so'rov boshidan hisoblanadi (≤ 35 + 10 + 5 s) — javobdagi `durationMs` va logdagi bosqich vaqtlarini solishtiring; `jobsDeadlineSec` ni kamaytirish mumkin. (Ilgari Vercel/Supabase region farqi sabab edi, OBLOG-33; VPS'da baza ilova bilan bir mashinada.) |
 | Logda `timeout exceeded when trying to connect` / `cannot begin transaction` (DB pool), job'lar `failed` | Bitta batch'dagi parallel job'lar 3 ulanishli pool'ga sig'magan. Admin → Scraping sozlamalari → `jobsBatchLimit` ni kamaytiring (masalan 10 → 5, kerak bo'lsa 2–3) — keyingi tick'dan amal qiladi, deploy shart emas; vaqtincha sinash uchun `?limit=N`. `RUNTIME_POOL_MAX` ni oshirmang (Supavisor limiti). Avval region mosligini tekshiring (yuqoridagi qator, 1-band) |
 | `schedulePublish` job'i `Failed query: select … from "categories"` (yoki boshqa jadval) bilan xato, post `scheduled` da qoldi | OBLOG-110 da tuzatilgan: publish hook'i tranzaksiyadan tashqarida ikkinchi ulanish kutgan. Yangi hook'da Local API o'qishiga `req` bering (`keepReqLocale`, `apps/web/src/lib/hookReq.ts`). Qolib ketgan postlar — keyingi `mode=publish` tick'ida `ensureScheduledPublishJobs` qayta qo'yadi (javobda `scheduledPublish.queued`), 3 urinishgacha |
-| Rejalashtirilgan post vaqtida chiqmadi, `cron.job` da `blog-odya-jobs-publish` yo'q | Yangi `cron.sql` ishga tushirilmagan (yuqoridagi "yangilash" bo'limi). Eski `blog-odya-jobs-run` ham bo'lmasa — scheduler umuman o'chiq |
+| Rejalashtirilgan post vaqtida chiqmadi | `systemctl list-timers 'blog-odya-*'` — `blog-odya-jobs-publish.timer` bormi? Yo'q bo'lsa — vps.md §7 bo'yicha yoqing; bor bo'lsa — `journalctl -u 'blog-odya-jobs@publish.service'` |
 | Log: `DeprecationWarning: Calling client.query() when the client is already executing a query` | Bitta tranzaksiya ulanishida parallel so'rovlar — Payload'ning bulk `payload.update/delete` (`where` bilan) hujjatlarni `Promise.all` bilan yangilaydi. Jobs kodida bunday chaqiruv yo'q (`releaseStaleJobs` — bitta SQL `UPDATE`); yangi kod bulk update/delete'ni tranzaksiya ichida ishlatmasin |
 | Javobda `skipped: ["feedPolls", "cleanup"]`, `batches: 0` | Pre-step'lar (sovuq start, Payload init) ichki deadline'ni (35 s) yeb qo'ygan — navbatga qo'yish keyingi tick'da. Doimiy bo'lsa — region/DB kechikishini tekshiring |
 | `scrapeItem` job'i `input.resume` bilan | Normal: oldingi chaqiruvda vaqt yetmay qolgan, keyingi chaqiruvda qolgan bosqichlardan davom etadi (retry emas) |
@@ -190,8 +162,8 @@ Oraliqda (1–2 qadam orasida) chaqiruvlar `401` oladi — keyingi tick'da tikla
   chaqiruvlar — atomar CAS). 0 ta — xabar yo'q. Admin → Telegram sozlamalari: "Yangi yangiliklar haqida xabar
   berish" (o'chirish) va "Xabar uchun minimal soni" (kam bo'lsa keyingi tick'larda yig'iladi; oyna ≤ 3 soat orqaga).
   Token/chat yo'q — jim o'tkaziladi; Telegram xatosi job'ni yiqitmaydi (log, xabar qayta yuborilmaydi).
-- **Sozlash (egasi):** bot'ni admin guruhiga qo'shing, guruh chat ID'sini (`-100…`) Vercel `TELEGRAM_ALERT_CHAT_ID`
-  yoki admin → Telegram sozlamalari → "Admin ogohlantirish guruhi" ga yozing; `TELEGRAM_BOT_TOKEN` — Vercel env.
+- **Sozlash (egasi):** bot'ni admin guruhiga qo'shing, guruh chat ID'sini (`-100…`) VPS `.env` dagi `TELEGRAM_ALERT_CHAT_ID`
+  yoki admin → Telegram sozlamalari → "Admin ogohlantirish guruhi" ga yozing; `TELEGRAM_BOT_TOKEN` — VPS `.env`.
 - **Kunlik tozalashni qayta ishga tushirish:** Scraping sozlamalari statistikasidagi `cleanup.enqueuedDate` bugungi
   sana bo'lsa, ertaga ishlaydi; darhol kerak bo'lsa SQL: `update scraping_settings set stats = stats #- '{cleanup,enqueuedDate}';`
   va `/api/jobs/run?mode=scrape` ni chaqiring.
@@ -199,7 +171,7 @@ Oraliqda (1–2 qadam orasida) chaqiruvlar `401` oladi — keyingi tick'da tikla
 ## Telegram avtopost — `telegram.post` (M3-01)
 
 - **Trigger:** post chop etilganda (Publish, MCP, `schedulePublish`) `posts` `afterChange` har faol kanal uchun
-  `telegram.post` job'ini `default` navbatiga qo'yadi va javobdan keyin (`after()` → Vercel `waitUntil`) darhol
+  `telegram.post` job'ini `default` navbatiga qo'yadi va javobdan keyin (`after()` — javobdan keyin) darhol
   bajaradi — odatda bir necha soniyada. `after()` ishlamasa (yoki scheduled publish'da) — `/api/jobs/run` nashr
   bosqichining o'sha/keyingi chaqiruvida (≤ 10 daqiqa). Qoralama/autosave, arxivlash va "Telegram'ga yubormaslik" —
   trigger emas.
@@ -224,11 +196,11 @@ Oraliqda (1–2 qadam orasida) chaqiruvlar `401` oladi — keyingi tick'da tikla
 
 ## Telegram dayjesti (OBLOG-116)
 
-- **Qachon:** alohida pg_cron yo'q — `/api/jobs/run?mode=publish|all` (va `autorun` tick'i) nashr job'laridan keyin
+- **Qachon:** alohida timer yo'q — `/api/jobs/run?mode=publish|all` (va `autorun` tick'i) nashr job'laridan keyin
   `runTelegramDigests` (`apps/web/src/telegram/digest.ts`). Slotlar — Toshkent vaqti, admin → Telegram sozlamalari →
   Dayjest: birinchi soat (7), har N soat (3), oxirgi soat (22) → 07, 10, 13, 16, 19, 22. Tick oxirgi slot ≤ hozirni
   oladi; slot 60 daqiqadan ko'p kechikkan bo'lsa (tun, uzilish) — yuborilmaydi, postlari keyingi slotga qo'shiladi.
-  Kechikish — 0–10 daqiqa (pg_cron `*/10`). Javobda: `telegramDigest: { mode, slotAt, scripts: [{ script, status,
+  Kechikish — 0–10 daqiqa (timer `*:0/10`). Javobda: `telegramDigest: { mode, slotAt, scripts: [{ script, status,
   posts, skipped }] }` (`status`: `sent` | `single` | `empty` | `busy` (boshqa tick yubordi/yuboryapti) | `retry` |
   `failed` | `skipped`), vaqt yetmasa — `skipped: ["telegramDigest"]`.
 - **Idempotentlik / poyga:** admin → Tizim → Telegram dayjestlar (`telegram-digests`), `key =
@@ -255,7 +227,7 @@ Oraliqda (1–2 qadam orasida) chaqiruvlar `401` oladi — keyingi tick'da tikla
 
 ## Instagram dayjest karuseli (OBLOG-118)
 
-- **Qachon:** alohida pg_cron yo'q — nashr tick'ida (`mode=publish|all`) Telegram dayjestidan keyin
+- **Qachon:** alohida timer yo'q — nashr tick'ida (`mode=publish|all`) Telegram dayjestidan keyin
   `runInstagramDigests` (`apps/web/src/social/instagram/digest.ts`). Faqat Make yoqilgan, admin → Ijtimoiy tarmoqlar
   (Make) → «Instagram rejimi» = story + dayjest, webhook URL bor va lotin yozuvi tanlangan bo'lsa. Slotlar — «Dayjest
   vaqtlari» (standart `07:30, 12:30, 18:30`, Toshkent; umumiy jadval — `src/jobs/slots.ts`, Telegram ham shundan
@@ -290,10 +262,10 @@ Oraliqda (1–2 qadam orasida) chaqiruvlar `401` oladi — keyingi tick'da tikla
   tugallanmagan `make.webhook` bo'lsa — yangisi qo'yilmaydi, faqat **birinchi** chop etishda; Telegram: kanal
   bo'yicha `posts.telegram[]` holati va tugallanmagan job tekshiruvi; IndexNow: ommaviy URL o'zgargandagina. MCP
   orqali rejalashtirilgan postlar ham xuddi shu yo'ldan o'tadi (`req.user` siz qayta qo'yilgan job ham).
-- **Kechikish:** pg_cron `*/10` (`blog-odya-jobs-publish`) — post belgilangan vaqtdan **0–10 daqiqa** keyin chiqadi.
+- **Kechikish:** systemd timer `*:0/10` (`blog-odya-jobs-publish`) — post belgilangan vaqtdan **0–10 daqiqa** keyin chiqadi.
   Bir vaqtda ko'p post (masalan, 9 ta) — bitta tick'da ketma-ket chiqadi (har biri ~1–2 s); deadline (35 s) yetmasa —
-  qolgani keyingi tick'da. Aniqroq kerak bo'lsa — `cron.sql` dagi nashr jadvalini `*/5` ga o'zgartirib, SQL'ni
-  Supabase'da qayta bajaring (bo'sh nashr chaqiruvi arzon: bir necha so'rov; scraping'ga ta'sir qilmaydi).
+  qolgani keyingi tick'da. Aniqroq kerak bo'lsa — `blog-odya-jobs-publish.timer` dagi `OnCalendar` ni `*:0/5:00` ga o'zgartirib,
+  `systemctl daemon-reload && systemctl restart blog-odya-jobs-publish.timer` (bo'sh nashr chaqiruvi arzon: bir necha so'rov; scraping'ga ta'sir qilmaydi).
 - **Xavfsizlik to'ri:** Payload task'ida retry yo'q — har chaqiruv boshida (`ensureScheduledPublishJobs`,
   `apps/web/src/jobs/scheduledPublish.ts`) `scheduled` holatidagi, lekin bajarilishi mumkin bo'lgan job'i yo'q
   (xato bilan tugagan yoki "Schedule publish" oynasida o'chirilgan) postlar uchun job qayta qo'yiladi (vaqti o'tgan
@@ -307,18 +279,15 @@ Oraliqda (1–2 qadam orasida) chaqiruvlar `401` oladi — keyingi tick'da tikla
   uchun ishlaydi (vaqtida `published`), `draft`/`in_progress` dagisi uchun job vaqtida workflow xatosi bilan tugaydi.
   Tavsiya — holat + vaqt maydonlari.
 
-## Zaxira: GitHub Actions
+## Zaxira
 
-`.github/workflows/jobs-fallback.yml` — `workflow_dispatch` (Actions → Jobs fallback → Run workflow; `mode`:
-`all` | `publish` | `scrape`). Repo secrets: `JOBS_RUN_URL` (`?mode=` siz), `JOBS_SECRET`.
-
-Avtomatik (har 30 daqiqa) ishlatish uchun faylda `schedule` blokini izohdan chiqaring (`mode=all` — avval nashr, keyin scraping). Yopiq repo'da bepul daqiqalar (~2 000/oy) tez tugaydi — faqat pg_cron ishlamay qolgan davrda yoqing.
+Timer ishlamasa — qo'lda: VPS'da `sudo systemctl start blog-odya-jobs@all.service` (yoki `publish` / `scrape`).
+Eski GitHub Actions zaxirasi (`jobs-fallback.yml`) olib tashlangan: Cloudflare GitHub runner'larini rad etadi (403).
 
 ## To'xtatish
 
-```sql
-select cron.unschedule(jobname) from cron.job
-  where jobname in ('blog-odya-jobs-publish', 'blog-odya-jobs-scrape');
+```bash
+sudo systemctl disable --now blog-odya-jobs-publish.timer blog-odya-jobs-scrape.timer
 ```
 
-Faqat yangiliklarni to'xtatish: `select cron.unschedule('blog-odya-jobs-scrape');` yoki admin → Scraping sozlamalari → "Yig'ish yoqilgan" ni o'chiring (yangi feed.poll navbatga qo'yilmaydi). Nashr (`blog-odya-jobs-publish`) ishlashda davom etadi.
+Faqat yangiliklarni to'xtatish: `sudo systemctl disable --now blog-odya-jobs-scrape.timer` yoki admin → Scraping sozlamalari → "Yig'ish yoqilgan" ni o'chiring (yangi feed.poll navbatga qo'yilmaydi). Nashr (`blog-odya-jobs-publish`) ishlashda davom etadi.

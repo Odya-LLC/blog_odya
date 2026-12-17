@@ -244,7 +244,7 @@ function json(body: unknown, status: number, headers: Record<string, string> = {
  * - `?mode=publish` — har 10 daqiqada: faqat nashr (rejalashtirilgan postlar, Telegram, Make,
  *   IndexNow) va slot vaqti kelgan bo'lsa — Telegram dayjesti (OBLOG-116) va Instagram dayjest
  *   karuseli (OBLOG-118); `?mode=scrape` — har 30 daqiqada: yangiliklar va xizmat ishlari; parametrsiz
- *   (`all`) — ikkalasi, avval nashr (OBLOG-110, `infra/supabase/cron.sql`).
+ *   (`all`) — ikkalasi, avval nashr (OBLOG-110, `infra/vps/systemd/`).
  * - `?limit=N` — scraping batch hajmini vaqtincha o'zgartirish (1–50), default `scraping-settings`.
  *   Nashr bosqichiga ta'sir qilmaydi (u doim ketma-ket, {@link PUBLISH_BATCH_LIMIT}).
  */

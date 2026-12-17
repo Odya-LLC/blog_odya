@@ -1,12 +1,12 @@
 # Runbook: Cloudflare R2 — `media` bucket, CORS va ommaviy domen
 
-**Qachon kerak:** OBLOG-3 (hisoblar) da R2 bucket yaratilgandan keyin, preview/production
+**Qachon kerak:** OBLOG-3 (hisoblar) da R2 bucket yaratilgandan keyin, production
 ishga tushishidan oldin. Kod tomoni OBLOG-8 da tayyor (`apps/web/src/config/storage.ts`).
 
 ## Nima uchun CORS kerak
 
 Admin panelda rasm yuklash `@payloadcms/storage-s3` ning **`clientUploads: true`** rejimida ishlaydi
-(Vercel funksiya so'rov tanasi 4.5 MB bilan cheklangan, TZ §3.7.1):
+(serverga katta fayl yuborilmaydi; Vercel'da so'rov tanasi 4.5 MB bilan cheklangan edi, TZ §3.7.1):
 
 1. Brauzer `POST /api/storage-s3-generate-signed-url` → server (faqat admin/editor uchun)
    imzolangan `PUT` URL qaytaradi (10 daqiqa amal qiladi).
@@ -21,15 +21,13 @@ brauzer yuklashni bloklaydi ("CORS error", admin'da "Faylni yuklashda muammo yuz
 
 ## R2 CORS siyosati (`media` bucket)
 
-Cloudflare Dashboard → R2 → `media` → Settings → CORS Policy → quyidagini qo'ying
-(preview domenlarini haqiqiy Vercel loyiha nomiga moslang):
+Cloudflare Dashboard → R2 → `media` → Settings → CORS Policy → quyidagini qo'ying:
 
 ```json
 [
   {
     "AllowedOrigins": [
       "https://blog.odya.uz",
-      "https://blog-odya-*.vercel.app",
       "http://localhost:3000"
     ],
     "AllowedMethods": ["PUT", "GET", "HEAD"],
@@ -39,10 +37,6 @@ Cloudflare Dashboard → R2 → `media` → Settings → CORS Policy → quyidag
   }
 ]
 ```
-
-> `blog-odya-*.vercel.app` — S3 uslubidagi bitta `*` wildcard. Agar R2 uni qabul qilmasa
-> (yoki preview ishlamasa), preview'ning barqaror alias domenini (masalan,
-> `https://blog-odya-git-<branch>-<team>.vercel.app`) aniq yozing.
 
 Yoki Wrangler bilan: `wrangler r2 bucket cors set media --file cors.json`
 (fayl formati Wrangler versiyasiga qarab `{"rules": [...]}` bo'lishi mumkin — `wrangler r2 bucket cors --help`).
@@ -54,10 +48,10 @@ Yoki Wrangler bilan: `wrangler r2 bucket cors set media --file cors.json`
 
 - R2 → `media` → Settings → Custom Domains → `media.odya.uz` (Cloudflare proxy, kesh).
 - `r2.dev` ommaviy URL'ni **yoqmang** (kesh va cheklovlar yo'q).
-- Vercel env: `MEDIA_PUBLIC_URL=https://media.odya.uz` — fayl URL'lari to'g'ridan-to'g'ri shu
-  domenga ishora qiladi (Payload orqali proksilanmaydi, Vercel bandwidth sarflanmaydi).
+- `.env`: `MEDIA_PUBLIC_URL=https://media.odya.uz` — fayl URL'lari to'g'ridan-to'g'ri shu
+  domenga ishora qiladi (Payload orqali proksilanmaydi, VPS trafigi sarflanmaydi).
 
-## Vercel env (preview va production)
+## VPS `.env` (`/opt/blog-odya/.env`)
 
 | O'zgaruvchi            | Qiymat                                                          |
 | ---------------------- | --------------------------------------------------------------- |
@@ -69,25 +63,19 @@ Yoki Wrangler bilan: `wrangler r2 bucket cors set media --file cors.json`
 | `S3_FORCE_PATH_STYLE`  | `true`                                                          |
 | `MEDIA_PUBLIC_URL`     | `https://media.odya.uz`                                         |
 
-Lokal (MinIO) va preview (R2) o'rtasidagi farq **faqat shu qiymatlarda** — kod bir xil.
+Lokal (MinIO) va production (R2) o'rtasidagi farq **faqat shu qiymatlarda** — kod bir xil.
 
-## Postgres (Supabase) — eslatma
+## Postgres — eslatma
 
-| O'zgaruvchi           | Qiymat                                                                       |
-| --------------------- | ---------------------------------------------------------------------------- |
-| `DATABASE_URL`        | Supavisor **transaction** pooler, port `6543` (runtime, `pool.max = 3`)       |
-| `DATABASE_URL_DIRECT` | Supavisor **session** pooler, port `5432`, user `postgres.<ref>` — migratsiyalar |
-
-Payload/Drizzle nomli prepared statement ishlatmaydi, shuning uchun transaction pooler bilan
-qo'shimcha sozlash (`prepare: false` va h.k.) shart emas. Migratsiyalar (`pnpm migrate`)
-`PAYLOAD_MIGRATING=true` bilan `DATABASE_URL_DIRECT` dan o'tadi (`apps/web/src/config/database.ts`).
-Direct host (`db.<ref>.supabase.co`) faqat IPv6 — GitHub runner/Vercel'da `ENOTFOUND`, shuning
-uchun session pooler. Prod migratsiya: README → "Prod migratsiya" (`migrate-prod` workflow).
+Baza VPS'dagi konteyner (docs/runbooks/vps.md): `DATABASE_URL` va `DATABASE_URL_DIRECT` — bir xil
+`postgresql://blog_odya:…@postgres:5432/blog_odya`. Migratsiyalar (`pnpm migrate`) `PAYLOAD_MIGRATING=true` bilan
+`DATABASE_URL_DIRECT` dan o'tadi (`apps/web/src/config/database.ts`) — deploy paytida `tools` konteynerida. Prod
+migratsiya: README → "Prod deploy va migratsiya" (`Deploy (VPS)`).
 
 ## Tekshirish (OBLOG-3 dan keyin, M1-01 qabul mezonlari)
 
-1. Vercel preview'da `/admin` → Media → **5 MB dan katta** JPEG/PNG yuklang.
+1. Production'da (`https://blog.odya.uz/admin`) → Media → **5 MB dan katta** JPEG/PNG yuklang.
 2. DevTools → Network: `storage-s3-generate-signed-url` → 200, R2'ga `PUT` → 200 (CORS xatosiz).
 3. Hujjatda `url` va `sizes.*.url` `https://media.odya.uz/...` bilan boshlanadi; ular brauzerda
    ochiladi, variantlar `Content-Type: image/webp`, kengliklar 320/640/1280/1200×630/1920.
-4. Muammo bo'lsa: CORS siyosatidagi origin (preview domeni) va `AllowedHeaders` ni tekshiring.
+4. Muammo bo'lsa: CORS siyosatidagi origin (sayt domeni) va `AllowedHeaders` ni tekshiring.

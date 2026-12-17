@@ -24,7 +24,7 @@ export const PUBLISH_AT_MIN_LEAD_MS = 60_000
 /** Eng uzoq rejalashtirish ufqi (kun). */
 export const PUBLISH_AT_MAX_DAYS = 30
 
-/** Production scheduler oralig'i (pg_cron, `infra/supabase/cron.sql`) — kutiladigan kechikish. */
+/** Production scheduler oralig'i (systemd timer, `infra/vps/systemd/`) — kutiladigan kechikish. */
 export const SCHEDULER_INTERVAL_MIN = 10
 
 const PUBLISH_AT_RE =
