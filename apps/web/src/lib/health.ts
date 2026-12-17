@@ -7,6 +7,8 @@
  */
 import packageJson from '../../package.json'
 
+import { gitSha } from './build-info'
+
 /** DB tekshiruvi uchun umumiy vaqt (Payload sovuq init + `select 1`). UptimeRobot timeout — 30 s. */
 export const HEALTH_TIMEOUT_MS = 8_000
 
@@ -15,7 +17,7 @@ export interface HealthBody {
   db: 'ok' | 'error'
   /** DB tekshiruvi davomiyligi, ms (sovuq startda Payload init bilan); xato bo'lsa — `null`. */
   dbLatencyMs: number | null
-  /** `package.json` versiyasi + commit (Vercel: `VERCEL_GIT_COMMIT_SHA`, 7 belgi). */
+  /** `package.json` versiyasi + commit (`GIT_SHA` yoki Vercel'da `VERCEL_GIT_COMMIT_SHA`, 7 belgi). */
   version: string
   time: string
   /** DB xatosi qisqacha (sirlarsiz): `timeout` yoki xato nomi. */
@@ -31,7 +33,7 @@ export interface HealthDeps {
 }
 
 export function appVersion(source: Record<string, string | undefined> = process.env): string {
-  const sha = source.VERCEL_GIT_COMMIT_SHA?.trim().slice(0, 7)
+  const sha = gitSha(source)?.slice(0, 7)
   return sha ? `${packageJson.version}+${sha}` : packageJson.version
 }
 

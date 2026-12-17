@@ -20,6 +20,8 @@ const dirname = path.dirname(__filename)
 const monorepoRoot = path.resolve(dirname, '../..')
 
 const nextConfig: NextConfig = {
+  // Docker/VPS (`Dockerfile`): minimal `server.js` + kerakli node_modules (`.next/standalone`).
+  output: 'standalone',
   transpilePackages: ['@blog-odya/shared', '@blog-odya/guidelines'],
   // `X-Powered-By` (Next.js / Payload) — texnologiya haqida ortiqcha ma'lumot (OBLOG-23).
   poweredByHeader: false,
