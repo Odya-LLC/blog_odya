@@ -28,6 +28,7 @@ import type {
 } from '@/components/blog/types'
 import { DEFAULT_AUTHOR_SLUG } from '@/collections/Posts/defaultAuthor'
 import { env, PHASE_PRODUCTION_BUILD } from '@/env'
+import { gitSha } from '@/lib/build-info'
 import type { PopularRow } from '@/pageviews/popular'
 import { loadPopularRows, loadPublicViews } from '@/pageviews/store'
 import type {
@@ -79,11 +80,11 @@ import { TAG_INDEX_MIN_POSTS } from './seo/config'
 export const REVALIDATE_SECONDS = 3600
 
 /**
- * Kesh kaliti versiyasi: Vercel Data Cache deploy'lar orasida saqlanadi, keshda esa kod
- * tayyorlagan ko'rinish modeli turadi — har bir deploy o'z kaliti bilan (eski shakl qolmaydi).
+ * Kesh kaliti versiyasi: Data Cache deploy'lar orasida saqlanishi mumkin (Vercel; VPS'da —
+ * `.next/cache` volume), keshda esa kod tayyorlagan ko'rinish modeli turadi — har bir deploy
+ * o'z kaliti bilan (eski shakl qolmaydi). VPS'da `GIT_SHA` build-arg bilan beriladi.
  */
-const CACHE_VERSION =
-  process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? 'local'
+const CACHE_VERSION = process.env.VERCEL_DEPLOYMENT_ID ?? gitSha() ?? 'local'
 
 /** Kategoriya sahifasidagi postlar soni. */
 export const CATEGORY_PAGE_SIZE = 12

@@ -76,6 +76,10 @@ describe('health', () => {
     expect(appVersion({ VERCEL_GIT_COMMIT_SHA: 'abcdef1234567890' })).toBe(
       `${packageJson.version}+abcdef1`,
     )
+    // VPS: `GIT_SHA` Vercel o'zgaruvchisidan ustun.
+    expect(appVersion({ GIT_SHA: '1234567890abcdef', VERCEL_GIT_COMMIT_SHA: 'abcdef1234' })).toBe(
+      `${packageJson.version}+1234567`,
+    )
   })
 
   describe('?sentry-test=1', () => {

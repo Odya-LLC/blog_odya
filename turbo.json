@@ -39,7 +39,8 @@
     "VERCEL_ENV",
     "VERCEL_URL",
     "VERCEL_DEPLOYMENT_ID",
-    "VERCEL_GIT_COMMIT_SHA"
+    "VERCEL_GIT_COMMIT_SHA",
+    "GIT_SHA"
   ],
   "tasks": {
     "build": {

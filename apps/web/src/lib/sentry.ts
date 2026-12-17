@@ -9,6 +9,8 @@
  */
 import * as Sentry from '@sentry/nextjs'
 
+import { gitSha } from './build-info'
+
 type RawEnv = Record<string, string | undefined>
 
 export function sentryDsn(source: RawEnv = process.env): string | undefined {
@@ -29,7 +31,8 @@ export function sentryServerOptions(source: RawEnv = process.env) {
   return {
     dsn: sentryDsn(source),
     environment: sentryEnvironment(source),
-    // Release — `VERCEL_GIT_COMMIT_SHA` (SDK o'zi oladi; source map'lar ham shu release'ga).
+    // Release — git SHA (`GIT_SHA` / `VERCEL_GIT_COMMIT_SHA`; source map'lar ham shu release'ga).
+    release: gitSha(source),
     sendDefaultPii: false,
     // Faqat xatolar: performance tracing o'chiq.
     tracesSampleRate: 0,

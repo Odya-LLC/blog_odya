@@ -1,0 +1,30 @@
+# Docker build kontekstidan chiqariladi (hajm va sirlar uchun)
+.git
+.github
+.claude
+.turbo
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+**/.lighthouseci
+**/*.tsbuildinfo
+
+# sirlar — image'ga tushmasin
+.env
+.env.*
+!.env.example
+**/*.pem
+
+# lokal media va dizayn materiallari
+apps/web/media
+design
+
+# `docs/mcp.md` — admin "MCP qo'llanma" runtime'da o'qiydi (`next.config.ts` → outputFileTracingIncludes)
+docs/**
+!docs/mcp.md
+
+# testlar image'ga kerak emas
+apps/web/e2e

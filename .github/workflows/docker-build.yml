@@ -1,0 +1,78 @@
+# Docker image build tekshiruvi (VPS, docs/runbooks/vps.md): `Dockerfile` va `infra/vps/` buzilmasin.
+# Image yuborilmaydi (push: false) — GHCR'ga yuborish va deploy keyingi PR'da. Yopiq repo'da bepul
+# daqiqalarni tejash uchun faqat tegishli fayllar o'zgarganda ishlaydi.
+name: Docker build
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - infra/vps/**
+      - apps/web/next.config.ts
+      - apps/web/package.json
+      - pnpm-lock.yaml
+      - .github/workflows/docker-build.yml
+  workflow_dispatch:
+
+concurrency:
+  group: docker-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: build runner + tools (amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Compose fayli sintaksisi va majburiy o'zgaruvchilar (`.env` — faqat CI uchun nusxa, sirlarsiz).
+      - name: Validate compose
+        working-directory: infra/vps
+        run: |
+          cp .env.example .env
+          POSTGRES_PASSWORD=ci docker compose --profile tools config -q
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build runner
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runner
+          push: false
+          load: true
+          tags: blog-odya:ci
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build tools
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: tools
+          push: false
+          cache-from: type=gha
+
+      # Konteyner ko'tariladi (DB yo'q — /api/health 503 qaytaradi, lekin server javob berishi kerak).
+      - name: Smoke (standalone server.js)
+        run: |
+          docker run -d --name web-smoke -p 3000:3000 \
+            -e DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:1/none \
+            -e PAYLOAD_SECRET=ci-only-not-a-secret-0123456789abcdef \
+            -e S3_ENDPOINT=http://127.0.0.1:9 -e S3_BUCKET=media \
+            -e S3_ACCESS_KEY_ID=x -e S3_SECRET_ACCESS_KEY=x \
+            blog-odya:ci
+          for i in $(seq 1 30); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/health || true)"
+            [ "$code" = "503" ] || [ "$code" = "200" ] && break
+            sleep 2
+          done
+          echo "health: $code"
+          docker logs web-smoke | tail -20
+          [ "$code" = "503" ] || [ "$code" = "200" ]

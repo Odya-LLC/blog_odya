@@ -1,0 +1,77 @@
+# Runbook: o'z VPS'ida ishga tushirish (Vercel'dan chiqish)
+
+Stek: Docker Compose — `web` (Next.js + Payload) va `postgres` (17); domen va HTTPS — serverdagi **nginx**
+(boshqa loyiha bilan umumiy, 80/443 u egallagan), oldida Cloudflare. Fayllar: [`Dockerfile`](../../Dockerfile),
+[`infra/vps/`](../../infra/vps/) (`docker-compose.yml`, `nginx/blog-odya.conf`, `.env.example`).
+Media va raw arxiv — Cloudflare R2 (o'zgarmaydi). Sxema: TZ §3.7.3.
+
+> Bu hujjat **stek**ni ko'taradi. Avtomatik deploy, prod migratsiyalar va backup'ni VPS'ga o'tkazish —
+> keyingi PR'lar (oxirgi bo'lim).
+
+## 1. Server
+
+Hozirgi server: Ubuntu 24.04, x86_64, 4 vCPU, ~8 GB RAM, Docker + Compose va nginx o'rnatilgan; **boshqa loyiha
+(Quiel) shu yerda ishlaydi** — uning konteynerlari, `/opt/quiel` va nginx konfiguratsiyasiga tegmaymiz.
+
+- Bizning joyimiz: `/opt/blog-odya` (compose + `.env`), compose loyiha nomi `blog-odya` (alohida tarmoq va volume'lar).
+- Port: `web` faqat `127.0.0.1:3200` (3100, 3101, 4600, 4701, 4702, 9100 — band). Postgres tashqariga chiqmaydi.
+- Image'ni serverda **qurmaymiz**: `next build` ~8 GB heap talab qiladi, serverda umumiy RAM ~6 GB bo'sh.
+  Image'ni CI quradi (amd64) va GHCR'ga yuboradi (keyingi PR).
+- Diskni kuzating (`df -h /`): loglar `json-file` 10 MB × 3 bilan cheklangan.
+
+## 2. Sozlash
+
+```bash
+sudo mkdir -p /opt/blog-odya && cd /opt/blog-odya
+# docker-compose.yml va .env.example ni infra/vps/ dan nusxalang
+cp .env.example .env && chmod 600 .env
+# POSTGRES_PASSWORD, PAYLOAD_SECRET, JOBS_SECRET — openssl rand -hex 24 / 32
+# DATABASE_URL(_DIRECT) ichiga POSTGRES_PASSWORD ni qo'lda qo'ying
+# S3_*, TELEGRAM_*, SENTRY_DSN ... — Vercel Environment Variables'dagi qiymatlar
+```
+
+`PAYLOAD_SECRET` ni **Vercel'dagi bilan bir xil** qoldiring — aks holda mavjud sessiyalar va API kalitlari
+ishlamaydi. `.env` ni faqat server egasi to'ldiradi; repo'ga yoki chatga yozilmaydi.
+
+## 3. Image
+
+Image'ni CI quradi. Qo'lda (faqat favqulodda): kompyuteringizda `docker buildx build --platform linux/amd64 ...`,
+so'ng `docker save | ssh ... docker load`. `NEXT_PUBLIC_SITE_URL`, `MEDIA_PUBLIC_URL`, `S3_ENDPOINT`, `SENTRY_DSN`
+build vaqtida bundle va CSP sarlavhalariga yoziladi — ular o'zgarsa image qayta quriladi.
+
+## 4. Bazani ko'chirish (Supabase → VPS)
+
+1. Eng yangi dump: R2'dagi kunlik backup (`docs/runbooks/restore.md`) yoki Supabase'dan to'g'ridan-to'g'ri
+   `pg_dump --schema=public --no-owner --no-privileges` (session pooler, port 5432).
+2. Postgres'ni ko'taring: `docker compose up -d postgres`.
+3. Tiklang (bo'sh bazaga). Port tashqariga ochilmagani uchun — konteyner ichidan:
+   ```bash
+   docker compose exec -T postgres psql -U blog_odya -d blog_odya -v ON_ERROR_STOP=1 --single-transaction < dump.sql
+   ```
+4. Migratsiyalar: `docker compose --profile tools run --rm tools` (default buyruq — `payload migrate`).
+5. Qatorlar sonini solishtiring: `infra/backup/row-counts.sql`.
+
+## 5. nginx va domen
+
+Namuna: [`infra/vps/nginx/blog-odya.conf`](../../infra/vps/nginx/blog-odya.conf) — alohida fayl, boshqa saytlarga ta'sir qilmaydi.
+Cloudflare real IP serverda global sozlangan (`conf.d/cloudflare-real-ip.conf`), shuning uchun `$remote_addr` — haqiqiy mijoz.
+
+1. Tekshiruv uchun Cloudflare DNS'da `blog-new.odya.uz` → server IP (proxy yoqilgan). Cloudflare'ning umumiy
+   sertifikati faqat bir darajali subdomenlarni qoplaydi, shuning uchun `new.blog.odya.uz` emas, `blog-new.odya.uz`.
+2. Vaqtincha faqat 80-port blokini o'rnating, sertifikat oling:
+   `certbot certonly --webroot -w /var/www/html -d blog-new.odya.uz --agree-tos`
+3. To'liq faylni `sites-available`'ga qo'ying, `ln -s` bilan yoqing, `nginx -t && systemctl reload nginx`.
+4. Tekshiruv: `curl -sS https://blog-new.odya.uz/api/health`.
+5. **O'tish (cutover)**: `blog.odya.uz` DNS'ini shu serverga yo'naltiring; Cloudflare SSL/TLS — o'tish paytida
+   **Full**; sertifikatni kengaytiring (`-d blog.odya.uz -d blog-new.odya.uz --expand`), keyin **Full (strict)**.
+6. Cloudflare Cache Rules: `/_next/static/*`, `/og/*`, `/feeds/*`, `/sitemap*` — keshlash; HTML, `/admin`, `/api/*` — keshlamaslik.
+7. Fon vazifalar: `JOBS_MODE=endpoint` bo'lsa, `/api/jobs/run?mode=publish` (har 10 daqiqa) va `?mode=scrape`
+   (:05, :35) ni chaqiruvchi scheduler kerak — Supabase `pg_cron` endi yo'q (keyingi PR: systemd timer).
+
+## Keyingi qadamlar (alohida PR'lar)
+
+1. `x-vercel-forwarded-for` ga ishonishni olib tashlash (`pageviews/ratelimit.ts`) — nginx hozircha uni o'chiradi.
+2. GitHub Actions: image build → GHCR → SSH deploy; `migrate-prod`, `seed-prod`, `backup`, `cyrl-resync`,
+   `media-regenerate` ni VPS'dagi bazaga moslash.
+3. systemd timer'lar: jobs scheduler va kunlik `pg_dump` → R2.
+4. Vercel/Supabase havolalarini README, TZ va runbook'lardan olib tashlash; `vercel.json`, `lighthouse-preview.yml`.
