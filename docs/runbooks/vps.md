@@ -56,14 +56,13 @@ build vaqtida bundle va CSP sarlavhalariga yoziladi — ular o'zgarsa image qayt
 Namuna: [`infra/vps/nginx/blog-odya.conf`](../../infra/vps/nginx/blog-odya.conf) — alohida fayl, boshqa saytlarga ta'sir qilmaydi.
 Cloudflare real IP serverda global sozlangan (`conf.d/cloudflare-real-ip.conf`), shuning uchun `$remote_addr` — haqiqiy mijoz.
 
-1. Tekshiruv uchun Cloudflare DNS'da `blog-new.odya.uz` → server IP (proxy yoqilgan). Cloudflare'ning umumiy
-   sertifikati faqat bir darajali subdomenlarni qoplaydi, shuning uchun `new.blog.odya.uz` emas, `blog-new.odya.uz`.
-2. Vaqtincha faqat 80-port blokini o'rnating, sertifikat oling:
-   `certbot certonly --webroot -w /var/www/html -d blog-new.odya.uz --agree-tos`
+1. Cloudflare SSL/TLS rejimini vaqtincha **Full** qiling; DNS'da `blog.odya.uz` yozuvini server IP'ga (A, proxy yoqilgan)
+   yo'naltiring. Hozirgi Vercel yozuvi (CNAME) o'chiriladi.
+2. Faqat 80-port blokini o'rnating (vaqtincha, sertifikatgacha) va darhol sertifikat oling:
+   `certbot certonly --webroot -w /var/www/html -d blog.odya.uz --agree-tos`
 3. To'liq faylni `sites-available`'ga qo'ying, `ln -s` bilan yoqing, `nginx -t && systemctl reload nginx`.
-4. Tekshiruv: `curl -sS https://blog-new.odya.uz/api/health`.
-5. **O'tish (cutover)**: `blog.odya.uz` DNS'ini shu serverga yo'naltiring; Cloudflare SSL/TLS — o'tish paytida
-   **Full**; sertifikatni kengaytiring (`-d blog.odya.uz -d blog-new.odya.uz --expand`), keyin **Full (strict)**.
+4. Tekshiruv: `curl -sS https://blog.odya.uz/api/health`; keyin Cloudflare rejimini **Full (strict)** ga o'tkazing.
+5. Eslatma: DNS o'zgargach ilova ishga tushguncha sayt 502 beradi (Vercel allaqachon o'chirilgan, yo'qotish yo'q).
 6. Cloudflare Cache Rules: `/_next/static/*`, `/og/*`, `/feeds/*`, `/sitemap*` — keshlash; HTML, `/admin`, `/api/*` — keshlamaslik.
 7. Fon vazifalar: `JOBS_MODE=endpoint` bo'lsa, `/api/jobs/run?mode=publish` (har 10 daqiqa) va `?mode=scrape`
    (:05, :35) ni chaqiruvchi scheduler kerak — Supabase `pg_cron` endi yo'q (keyingi PR: systemd timer).
