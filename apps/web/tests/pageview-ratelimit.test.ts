@@ -41,16 +41,7 @@ function viewRequest(headers: Record<string, string> = {}, body = '7'): Request 
 }
 
 describe('mijoz IP’si', () => {
-  it('tartib: x-vercel-forwarded-for → x-real-ip → x-forwarded-for (birinchi qiymat)', () => {
-    expect(
-      clientIp(
-        new Headers({
-          'x-vercel-forwarded-for': '203.0.113.9',
-          'x-real-ip': '198.51.100.2',
-          'x-forwarded-for': '192.0.2.1, 10.0.0.1',
-        }),
-      ),
-    ).toBe('203.0.113.9')
+  it('tartib: x-real-ip → x-forwarded-for (birinchi qiymat)', () => {
     expect(
       clientIp(new Headers({ 'x-real-ip': '198.51.100.2', 'x-forwarded-for': '192.0.2.1' })),
     ).toBe('198.51.100.2')
@@ -58,12 +49,19 @@ describe('mijoz IP’si', () => {
     expect(clientIp(new Headers())).toBeNull()
   })
 
-  it('noto‘g‘ri qiymat o‘tkazib yuboriladi, port va qavslar olib tashlanadi', () => {
+  it('x-vercel-forwarded-for e’tiborga olinmaydi (mijoz soxtalashtira oladi)', () => {
+    expect(clientIp(new Headers({ 'x-vercel-forwarded-for': '203.0.113.9' }))).toBeNull()
     expect(
       clientIp(
-        new Headers({ 'x-vercel-forwarded-for': 'unknown', 'x-forwarded-for': '192.0.2.1' }),
+        new Headers({ 'x-vercel-forwarded-for': '203.0.113.9', 'x-real-ip': '198.51.100.2' }),
       ),
-    ).toBe('192.0.2.1')
+    ).toBe('198.51.100.2')
+  })
+
+  it('noto‘g‘ri qiymat o‘tkazib yuboriladi, port va qavslar olib tashlanadi', () => {
+    expect(clientIp(new Headers({ 'x-real-ip': 'unknown', 'x-forwarded-for': '192.0.2.1' }))).toBe(
+      '192.0.2.1',
+    )
     expect(clientIp(new Headers({ 'x-forwarded-for': 'garbage, 192.0.2.1' }))).toBeNull()
     expect(normalizeIp('192.0.2.1:5678')).toBe('192.0.2.1')
     expect(normalizeIp('[2001:DB8::1]:443')).toBe('2001:db8::1')

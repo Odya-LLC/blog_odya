@@ -120,6 +120,5 @@ blog-odya-jobs-scrape.timer blog-odya-backup.timer`. Tekshiruv: `systemctl list-
 
 ## Keyingi qadamlar (alohida PR'lar)
 
-1. `x-vercel-forwarded-for` ga ishonishni olib tashlash (`pageviews/ratelimit.ts`) — nginx hozircha uni o'chiradi.
-2. Tashqi (R2, shifrlangan) backup; `seed-prod`, `backup`, `cyrl-resync`, `media-regenerate` ni VPS'dagi bazaga moslash.
-3. Vercel/Supabase havolalarini README, TZ va runbook'lardan olib tashlash; `vercel.json`, `lighthouse-preview.yml`, `cron.sql`.
+1. Tashqi (R2, shifrlangan) backup; `seed-prod`, `backup`, `cyrl-resync`, `media-regenerate` ni VPS'dagi bazaga moslash.
+2. Vercel/Supabase havolalarini README, TZ va runbook'lardan olib tashlash; `vercel.json`, `lighthouse-preview.yml`, `cron.sql`.

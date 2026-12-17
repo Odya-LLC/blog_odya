@@ -105,8 +105,8 @@ function tooManyRequests(limit: RateLimitResult): BearerAuthResult {
 }
 
 /**
- * Mijoz IP'si: `x-forwarded-for` ning birinchi qiymati yoki `x-real-ip`. Vercel bu sarlavhani
- * o'zi yozadi (mijoz soxtalashtira olmaydi); boshqa hostingda — reverse proxy sozlamasiga bog'liq.
+ * Mijoz IP'si: `x-forwarded-for` ning birinchi qiymati yoki `x-real-ip`. Ishonchli bo'lishi uchun
+ * reverse proxy (nginx, `infra/vps/nginx/blog-odya.conf`) bu sarlavhalarni mijoznikining ustiga yozadi.
  */
 export function clientIpFrom(headers: Headers): string | null {
   const forwarded = headers.get('x-forwarded-for')?.split(',')[0]?.trim()
