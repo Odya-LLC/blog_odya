@@ -77,13 +77,14 @@ export function normalizeIp(value: string | null | undefined): string | null {
 }
 
 /**
- * Mijoz IP'si. Tartib: `x-vercel-forwarded-for` (Vercel yozadi, mijoz soxtalashtira olmaydi),
- * `x-real-ip` (Vercel; nginx'da odatda `$remote_addr`), `x-forwarded-for` ning birinchi qiymati.
- * Vercel'dan tashqarida XFF ning birinchi qiymatini mijoz yozishi mumkin — reverse proxy
- * `x-real-ip` ni o'rnatishi kerak (README → "Ko'rishlar hisoblagichi").
+ * Mijoz IP'si. Tartib: `x-real-ip`, so'ng `x-forwarded-for` ning birinchi qiymati. Reverse proxy ikkalasini ham
+ * mijoz yuborganining USTIGA yozishi shart (nginx: `proxy_set_header X-Real-IP $remote_addr;`
+ * `X-Forwarded-For $remote_addr;` — `infra/vps/nginx/blog-odya.conf`; $remote_addr Cloudflare real IP'si).
+ * `x-vercel-forwarded-for` ga ishonilmaydi: Vercel'dan tashqarida uni mijoz o'zi yuborishi va limitni
+ * chetlab o'tishi mumkin.
  */
 export function clientIp(headers: Headers): string | null {
-  for (const name of ['x-vercel-forwarded-for', 'x-real-ip', 'x-forwarded-for']) {
+  for (const name of ['x-real-ip', 'x-forwarded-for']) {
     const ip = normalizeIp(headers.get(name)?.split(',')[0])
     if (ip) return ip
   }
