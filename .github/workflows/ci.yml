@@ -118,7 +118,6 @@ jobs:
       # Lighthouse CI (M1-07, TZ §8.4 / §11 p.7): mobil Performance ≥ 90, SEO = 100,
       # Accessibility ≥ 90, birinchi yuklash JS ≤ 150 KB gzip — bosh sahifa, maqola, kategoriya
       # (demo seed). Shu build'ning `next start`'i — PR'dagi aynan shu kod o'lchanadi.
-      # Vercel Preview URL'iga qarshi alohida o'lchov — `lighthouse-preview.yml`.
       - name: Lighthouse CI (mobil)
         working-directory: apps/web
         env:

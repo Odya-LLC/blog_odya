@@ -294,20 +294,15 @@ describe('kadens: ?mode= (OBLOG-110)', () => {
     expect(PUBLISH_TASKS).not.toContain(FEED_POLL_TASK)
   })
 
-  it('cron.sql: nashr har 10, scraping har 30 daqiqada (ustma-ust emas), eski jadval o‘chiriladi', () => {
-    const sql = readFileSync(new URL('../../../infra/supabase/cron.sql', import.meta.url), 'utf8')
-    const job = (name: string) =>
-      sql.match(
-        new RegExp(`cron\\.schedule\\(\\s*'${name}',\\s*'([^']+)'[\\s\\S]*?\\$cron\\$\\s*\\)`),
-      )
-    const publish = job('blog-odya-jobs-publish')
-    const scrape = job('blog-odya-jobs-scrape')
-    expect(publish?.[1]).toBe('*/10 * * * *')
-    expect(publish?.[0]).toContain("'?mode=publish'")
-    expect(scrape?.[1]).toBe('5,35 * * * *')
-    expect(scrape?.[0]).toContain("'?mode=scrape'")
-    expect(sql).not.toMatch(/cron\.schedule\(\s*'blog-odya-jobs-run'/)
-    expect(sql).toMatch(/where jobname in \(\s*'blog-odya-jobs-run',/)
+  it('systemd timer: nashr har 10, scraping har 30 daqiqada (ustma-ust emas)', () => {
+    const timer = (name: string) =>
+      readFileSync(new URL(`../../../infra/vps/systemd/${name}.timer`, import.meta.url), 'utf8')
+    const publish = timer('blog-odya-jobs-publish')
+    const scrape = timer('blog-odya-jobs-scrape')
+    expect(publish).toMatch(/^OnCalendar=\*:0\/10:00$/m)
+    expect(publish).toMatch(/^Unit=blog-odya-jobs@publish\.service$/m)
+    expect(scrape).toMatch(/^OnCalendar=\*:05,35:00$/m)
+    expect(scrape).toMatch(/^Unit=blog-odya-jobs@scrape\.service$/m)
   })
 
   it('nashr bosqichi ham deadline’ga bo‘ysunadi', async () => {
