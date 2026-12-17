@@ -99,7 +99,7 @@ export const ScrapingSettings: GlobalConfig = {
           admin: {
             width: '33%',
             description:
-              'Scraping har 30 daqiqada ishlaydi — oraliq 30 ga karrali qilib yuqoriga yaxlitlanadi (≤ 30 → har tick, 45 → 60 daqiqa)',
+              'Scraping har 5 daqiqada ishlaydi — oraliq 5 ga karrali qilib yuqoriga yaxlitlanadi (masalan 12 → 15, 45 → 45)',
           },
         },
         {

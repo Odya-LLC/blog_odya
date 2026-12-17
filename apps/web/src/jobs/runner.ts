@@ -44,7 +44,7 @@ import { getJobsSettings } from './settings'
  *
  * Ikki bosqich (OBLOG-110): avval **nashr** (`runPublishJobs` — ketma-ket, faqat nashr task'lari),
  * keyin **scraping** (`jobsBatchLimit` ta parallel, nashrdan boshqa hamma job'lar). Qaysi bosqich
- * ishlashi — `?mode=publish|scrape|all` (pg_cron: nashr har 10, scraping har 30 daqiqada).
+ * ishlashi — `?mode=publish|scrape|all` (systemd timer: nashr har 10, scraping har 5 daqiqada).
  */
 
 type JobsRun = Pick<Payload['jobs'], 'run'>
@@ -180,7 +180,7 @@ export type SkippedStep =
 
 export interface JobsRunResponse {
   ok: true
-  /** `?mode=`: `publish` (har 10 daqiqa), `scrape` (har 30 daqiqa) yoki `all`. */
+  /** `?mode=`: `publish` (har 10 daqiqa), `scrape` (har 5 daqiqa) yoki `all`. */
   mode: JobsRunMode
   enqueued: number
   /** Shu chaqiruvda `maintenance.cleanup` navbatga qo'yildimi (kuniga 1 marta). */
@@ -243,7 +243,7 @@ function json(body: unknown, status: number, headers: Record<string, string> = {
  * `POST /api/jobs/run` (pg_cron + pg_net; zaxira — GitHub Actions).
  * - `?mode=publish` — har 10 daqiqada: faqat nashr (rejalashtirilgan postlar, Telegram, Make,
  *   IndexNow) va slot vaqti kelgan bo'lsa — Telegram dayjesti (OBLOG-116) va Instagram dayjest
- *   karuseli (OBLOG-118); `?mode=scrape` — har 30 daqiqada: yangiliklar va xizmat ishlari; parametrsiz
+ *   karuseli (OBLOG-118); `?mode=scrape` — har 5 daqiqada: yangiliklar va xizmat ishlari; parametrsiz
  *   (`all`) — ikkalasi, avval nashr (OBLOG-110, `infra/vps/systemd/`).
  * - `?limit=N` — scraping batch hajmini vaqtincha o'zgartirish (1–50), default `scraping-settings`.
  *   Nashr bosqichiga ta'sir qilmaydi (u doim ketma-ket, {@link PUBLISH_BATCH_LIMIT}).

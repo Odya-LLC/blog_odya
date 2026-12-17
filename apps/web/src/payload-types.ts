@@ -617,7 +617,7 @@ export interface Source {
   fetchMode: 'rss_only' | 'rss_plus_page';
   priority?: number | null;
   /**
-   * Scraping har 30 daqiqada ishlaydi — oraliq 30 ga karrali qilib yuqoriga yaxlitlanadi (≤ 30 → har tick, 45 → 60 daqiqa)
+   * Scraping har 5 daqiqada ishlaydi — oraliq 5 ga karrali qilib yuqoriga yaxlitlanadi (masalan 12 → 15, 45 → 45)
    */
   pollIntervalMin?: number | null;
   rateLimitSec?: number | null;
@@ -2235,7 +2235,7 @@ export interface ScrapingSetting {
   jobsDeadlineSec?: number | null;
   maxNewItemsPerPoll?: number | null;
   /**
-   * Scraping har 30 daqiqada ishlaydi — oraliq 30 ga karrali qilib yuqoriga yaxlitlanadi (≤ 30 → har tick, 45 → 60 daqiqa)
+   * Scraping har 5 daqiqada ishlaydi — oraliq 5 ga karrali qilib yuqoriga yaxlitlanadi (masalan 12 → 15, 45 → 45)
    */
   defaultPollIntervalMin?: number | null;
   /**

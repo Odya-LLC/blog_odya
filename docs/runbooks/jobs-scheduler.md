@@ -9,10 +9,10 @@ Ikki kadens (OBLOG-110) — nashr va yangiliklar bir-biriga xalaqit bermaydi:
 | systemd timer | Jadval | Chaqiruv | Nima qiladi |
 | --- | --- | --- | --- |
 | `blog-odya-jobs-publish` | `OnCalendar=*:0/10:00` (har 10 daqiqa) | `POST /api/jobs/run?mode=publish` | Faqat **nashr**: vaqti kelgan rejalashtirilgan postlar (`schedulePublish`) va ulardan keyingi `telegram.post`, `telegram.digestEdit`, `make.webhook`, `indexnow.submit`; slot vaqti kelgan bo'lsa — **Telegram dayjesti** (OBLOG-116) va **Instagram dayjest karuseli** (OBLOG-118, Make) |
-| `blog-odya-jobs-scrape` | `OnCalendar=*:05,35:00` (har 30 daqiqa) | `POST /api/jobs/run?mode=scrape` | **Yangiliklar**: `feed.poll` → `scrapeItem`, kunlik `maintenance.cleanup`, ogohlantirishlar, "yangi yangiliklar" xabari |
+| `blog-odya-jobs-scrape` | `OnCalendar=*:02/5:00` (har 5 daqiqa: :02, :07, :12 …) | `POST /api/jobs/run?mode=scrape` | **Yangiliklar**: `feed.poll` → `scrapeItem`, kunlik `maintenance.cleanup`, ogohlantirishlar, "yangi yangiliklar" xabari |
 
 `mode` siz chaqiruv (`all` — eski yagona jadval, GitHub zaxirasi, qo'lda `curl`) ikkalasini bajaradi: **avval nashr,
-keyin scraping**. Scraping :05 va :35 da — nashr chaqiruvlari (:00, :10, …) bilan ustma-ust tushmaydi.
+keyin scraping**. Scraping :02, :07, :12 … da — nashr chaqiruvlari (:00, :10, …) bilan ustma-ust tushmaydi.
 
 ```
 POST /api/jobs/run?mode=publish|scrape|all  (Bearer JOBS_SECRET)
@@ -48,10 +48,11 @@ barcha o'qishlar shu tranzaksiyada (`req`, `apps/web/src/lib/hookReq.ts`), nashr
   DB'ga HTML yozilmaydi). Sozlanmagan bo'lsa `scrapeItem` job'lari kutib turadi, elementlar `Navbatda` holatida qoladi.
 
 - **Poll oralig'i** (OBLOG-112): manba `pollIntervalMin` (bo'sh bo'lsa — admin → Scraping sozlamalari →
-  `defaultPollIntervalMin`), ikkalasining standarti **30 daqiqa** — scraping tick'iga (`blog-odya-jobs-scrape`, har
-  30 daqiqa) teng. Feed faqat tick'da tekshiriladi (1 daqiqalik slack bilan), shuning uchun oraliq amalda 30 ga
-  karrali qilib yuqoriga yaxlitlanadi: ≤ 30 (masalan seed'dagi 15/20) — har tick'da o'qiladi, 45 → har 2-tick
-  (60 daqiqa), 60 → har 2-tick, 90 → har 3-tick. 30 dan kichik qiymat feed'ni tezroq o'qimaydi.
+  `defaultPollIntervalMin`), standart **30 daqiqa**. Feed faqat scraping tick'ida (`blog-odya-jobs-scrape`, VPS'da
+  har **5 daqiqa**; Vercel davrida 30) tekshiriladi (1 daqiqalik slack bilan), shuning uchun oraliq amalda 5 ga
+  karrali qilib yuqoriga yaxlitlanadi: seed'dagi 15/20 — o'z oralig'ida o'qiladi, 12 → 15, 45 → 45. 5 dan kichik
+  qiymat feed'ni tezroq o'qimaydi. Tez tick — asosan navbatni (fetch → extract → dedupe → classify) tezroq
+  bo'shatish uchun: bitta chaqiruv ~35 s ishlaydi va ~40–100 element oladi.
 
 - Javob (JSON): `mode`, `enqueued`, `cleanupEnqueued`, `scheduledPublish: { queued, failed }` (`mode=scrape` da `null`), `telegramDigest` (OBLOG-116; `mode=scrape` da `null`), `instagramDigest` (OBLOG-118; `{ mode, slotAt, status, posts, skipped }`, `mode=scrape` da `null`), `alerts: { active, sent, logged, failed }` va `newItems` (`mode=publish` da `null`), `batches`, `done: { succeeded, failed }` (ikkala bosqich yig'indisi), `phases: { publish, scrape }` (har bosqich: `batches`, `succeeded`, `failed`, `deadlineReached`; rejimga kirmagani — `null`), `remaining` (shu rejim job'lari), `deadlineReached`, `skipped` (vaqt yetmay o'tkazib yuborilgan qadamlar: `scheduledPublish`, `telegramDigest`, `instagramDigest`, `feedPolls`, `cleanup`, `alerts`, `newItems`), `limit`, `deadlineSec` (amaldagi), `durationMs`.
 - `401` — token noto'g'ri/yo'q; `503` — serverda `JOBS_SECRET` sozlanmagan (endpoint yopiq); `400` — `mode` noto'g'ri
@@ -91,7 +92,7 @@ barcha o'qishlar shu tranzaksiyada (`req`, `apps/web/src/lib/hookReq.ts`), nashr
    Run'ning Summary'sida: `Manbalar: +7, mavjud 0` (qayta ishga tushirilsa — `+0, mavjud 7`), `Demo kontent o'tkazib yuborildi`.
    Batafsil — README → "Prod seed".
 4. **30–40 daqiqadan keyin tekshiring:** `journalctl -u 'blog-odya-jobs@*' --since -1h` — har 10 daqiqada `mode=publish`,
-   :05 va :35 da `mode=scrape`, javoblar `"ok":true`. Admin → Scraping → Yig'ilgan elementlar — yangi yozuvlar
+   :02, :07, :12 … da `mode=scrape`, javoblar `"ok":true`. Admin → Scraping → Yig'ilgan elementlar — yangi yozuvlar
    (`Navbatda` holati).
 
 ## Sirni almashtirish (rotation)
@@ -150,9 +151,9 @@ Oraliqda (1–2 qadam orasida) chaqiruvlar `401` oladi — keyingi tick'da tikla
   - Feed yana o'qilsa — holat tozalanadi va Telegram'ga **"tiklandi"** xabari. Manba o'chirilsa — ogohlantirish jim
     yopiladi.
   - **Darhol qayta tekshirish:** feed URL'ini o'zgartiring yoki manbani o'chirib-yoqing («Faol») — backoff tozalanadi,
-    feed keyingi `/api/jobs/run?mode=scrape` da (≤ 30 daqiqa) so'raladi.
+    feed keyingi `/api/jobs/run?mode=scrape` da (≤ 5 daqiqa) so'raladi.
   - Doimiy yopiq manba (masalan, HLTV.org, 2026-09-27) — admin → Manbalar → manba → «Faol» ni o'chiring.
-- **Yangi yangiliklar xabari (OBLOG-55)** — har scraping tick'ida (`/api/jobs/run?mode=scrape`, har 30 daqiqa:
+- **Yangi yangiliklar xabari (OBLOG-55)** — har scraping tick'ida (`/api/jobs/run?mode=scrape`, har 5 daqiqa:
   barcha job'lardan keyin;
   `autorun`: har tick oldidan) shu chatga **bitta** qisqa xabar: `🆕 Yangi yangiliklar: N ta`, manbalar bo'yicha
   (≤ 8 qator, qolgani "+N boshqa"), top-3 rubrika (`suggestedCategory`) va admin → "Yangiliklar navbati" havolasi
