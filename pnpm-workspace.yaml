@@ -12,12 +12,23 @@ allowBuilds:
 # Xavfsizlik override'lari (`pnpm audit --prod --audit-level high`)
 overrides:
   # GHSA-rfgv-xxqx-mfg5, GHSA-w293-vg96-wgc3 — tranzitiv (payload), tuzatilgan: >= 7.29.1
-  undici: ^7.29.1
+  undici: ^7.30.1
   # GHSA-68fv-2mgg-jv7q — source-map-js event-loop DoS (high), tranzitiv
   # (next / @payloadcms/next > postcss, sass), tuzatilgan: >= 1.2.2 (OBLOG-95)
   source-map-js: ^1.2.2
   # GHSA-wq5f-xc86-pv6w — sharp (librsvg) (high), tranzitiv (next > sharp), tuzatilgan: >= 0.35.5 (OBLOG-95)
   sharp: ^0.35.5
+  # 2026-12 `pnpm audit --prod --audit-level high` (CI): tranzitiv bog'liqliklar — tuzatilgan versiyalar.
+  # GHSA-ghv9-86vm-4v8m, GHSA-w3gc-668g-rf8f, GHSA-m6qr-m48x-3xhh — cross-spawn (@modelcontextprotocol/sdk, cross-env)
+  cross-spawn: ^7.1.1
+  # GHSA-37g9-w4hg-h9qr — ws (payload, happy-dom)
+  ws: ^8.23.0
+  # GHSA-27r3-jxmh-p828 — body-parser (payload > express 5)
+  body-parser: ^2.4.0
+  # GHSA-hrxw-jjj6-2g2j — dompurify (monaco-editor, admin)
+  dompurify: ^3.5.0
+  # GHSA-c8p4-j97h-3vg8, GHSA-834v-8h66-3h79 — happy-dom (@lexical/headless > richtext-lexical)
+  happy-dom: ^21.0.4
 
 # mcp-handler@1.1.0 peer'i `@modelcontextprotocol/sdk` ni aniq 1.26.0 ga qadaydi, lekin u
 # GHSA-6qxp-vccf-f47h (high, >=1.12.0 <1.31.0) ga zaif. mcp-handler 2.x esa boshqa paketga

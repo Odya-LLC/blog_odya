@@ -1,12 +1,18 @@
-import type { ImageConfigComplete } from 'next/dist/shared/lib/image-config'
 import type { ImageProps } from 'next/image'
 // `next/image` emas: u `Image` client komponentini ham import qiladi — server komponentdan import
 // qilinganda ham client reference sifatida bundle'ga tushadi. `getImageProps` ichida ishlatiladigan
 // ikki modul to'g'ridan-to'g'ri olinadi (Next.js `image-external.js` bilan bir xil).
 import { getImgProps } from 'next/dist/shared/lib/get-img-props'
+import { type ImageConfigForRendering, prepareImageConfig } from 'next/dist/shared/lib/image-config'
 // Next `images.loaderFile` (`src/lib/image-loader.ts`) shu modulga alias qiladi.
 import defaultLoader from 'next/dist/shared/lib/image-loader'
 import { preload } from 'react-dom'
+
+// Next.js define plugin'i `process.env.__NEXT_IMAGE_OPTS` ni `next.config.ts` → `images` bilan almashtiradi;
+// `prepareImageConfig` (Next ≥ 16.4) — `getImageProps()` ishlatadigan bir xil tayyorlangan konfiguratsiya.
+const imageConfig = prepareImageConfig(
+  process.env.__NEXT_IMAGE_OPTS as unknown as ImageConfigForRendering,
+)
 
 type StaticImageProps = Omit<ImageProps, 'loader' | 'onLoad' | 'onError' | 'onLoadingComplete'>
 
@@ -33,8 +39,7 @@ export function StaticImage({ alt, priority, ...rest }: StaticImageProps) {
     },
     {
       defaultLoader,
-      // Next.js define plugin'i `next.config.ts` → `images` bilan almashtiradi.
-      imgConf: process.env.__NEXT_IMAGE_OPTS as unknown as ImageConfigComplete,
+      imgConf: imageConfig,
     },
   )
   if (priority && props.src) {
