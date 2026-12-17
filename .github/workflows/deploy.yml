@@ -138,6 +138,7 @@ jobs:
             exit "$rc"
           fi
 
-      - name: Smoke (https://blog.odya.uz/api/health)
+      # Cloudflare GitHub runner'larini 403 bilan rad etadi, shuning uchun tekshiruv VPS'ning o'zida (nginx → ilova).
+      - name: Smoke (nginx → /api/health)
         if: steps.deploy.outputs.skip_smoke != 'true'
-        run: curl -fsS --retry 12 --retry-delay 10 --retry-all-errors https://blog.odya.uz/api/health
+        run: ssh vps smoke

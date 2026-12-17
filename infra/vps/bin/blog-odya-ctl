@@ -16,6 +16,7 @@
 #                          Chiqish kodi 10 — baza hali bo'sh (avval db-import)
 #   db-import              stdin: gzip qilingan SQL dump (infra/vps/dump-stream.sh); faqat BO'SH bazaga
 #   tools migrate|seed     bir martalik buyruqlar (tools image)
+#   smoke                  nginx + sertifikat + ilova: https://<sayt>/api/health (Cloudflare'siz, 127.0.0.1 orqali)
 #
 # Hech qachon `set -x` qo'ymang va sirlarni echo qilmang.
 set -euo pipefail
@@ -165,6 +166,17 @@ case "$verb" in
     fi
     compose up -d --wait postgres
     compose --profile tools run --rm tools pnpm --filter @blog-odya/web "$script"
+    ;;
+
+  smoke)
+    site="$(env_get NEXT_PUBLIC_SITE_URL)"
+    host="${site#https://}"
+    host="${host%%/*}"
+    [ -n "$host" ] || die "NEXT_PUBLIC_SITE_URL .env da yo'q"
+    # Cloudflare GitHub runner IP'larini bloklaydi (403) — shuning uchun to'g'ridan-to'g'ri nginx'ga.
+    curl -fsS --retry 6 --retry-delay 5 --retry-all-errors \
+      --resolve "$host:443:127.0.0.1" "https://$host/api/health"
+    echo
     ;;
 
   *)
