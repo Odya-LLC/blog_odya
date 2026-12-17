@@ -1,0 +1,9 @@
+[Unit]
+Description=Blog Odya: kunlik DB backup (lokal)
+After=docker.service
+
+[Service]
+Type=oneshot
+User=blogdeploy
+ExecStart=/usr/local/sbin/blog-odya-backup
+TimeoutStartSec=600
