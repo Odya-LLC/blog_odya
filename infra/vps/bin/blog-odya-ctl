@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# blog-odya-ctl — VPS'dagi yagona kirish nuqtasi CI uchun (SSH forced command).
+#
+# O'rnatish (root): install -m 755 -o root -g root infra/vps/bin/blog-odya-ctl /usr/local/sbin/blog-odya-ctl
+# ~blogdeploy/.ssh/authorized_keys:
+#   restrict,command="/usr/local/sbin/blog-odya-ctl" ssh-ed25519 AAAA... blog-odya-ci
+# CI kaliti shu skriptdan boshqa hech narsa ishga tushira olmaydi (shell, port-forward, scp yo'q);
+# buyruq `SSH_ORIGINAL_COMMAND` orqali keladi, ma'lumotlar (sirlar, dump) — stdin orqali.
+#
+# Buyruqlar:
+#   status                 compose ps, disk, image'lar
+#   compose-sync           stdin: docker-compose.yml (tekshiriladi, keyin almashtiriladi)
+#   env-set                stdin: KEY=VALUE qatorlari (faqat ruxsat etilgan kalitlar) → .env
+#   deploy <tag>           stdin: 1-qator GHCR user, 2-qator token; pull → migratsiya → web yangilash,
+#                          sog'liq tekshiruvi, muvaffaqiyatsiz bo'lsa — oldingi tag'ga qaytish.
+#                          Chiqish kodi 10 — baza hali bo'sh (avval db-import)
+#   db-import              stdin: gzip qilingan SQL dump (infra/vps/dump-stream.sh); faqat BO'SH bazaga
+#   tools migrate|seed     bir martalik buyruqlar (tools image)
+#
+# Hech qachon `set -x` qo'ymang va sirlarni echo qilmang.
+set -euo pipefail
+
+APP_DIR=/opt/blog-odya
+cd "$APP_DIR"
+
+log() { printf '[ctl] %s\n' "$*" >&2; }
+die() { log "xato: $*"; exit "${2:-1}"; }
+
+# Bir vaqtda bitta buyruq (deploy va admin workflow'lari to'qnashmasin).
+exec 9>"$APP_DIR/.ctl.lock"
+flock -w 900 9 || die "boshqa buyruq tugamadi (lock)"
+
+compose() { docker compose --project-directory "$APP_DIR" "$@"; }
+psql_db() { compose exec -T postgres psql -U blog_odya -d blog_odya -X -v ON_ERROR_STOP=1 "$@"; }
+
+env_get() { grep -E "^$1=" "$APP_DIR/.env" | head -1 | cut -d= -f2- || true; }
+env_set() {
+  local key=$1 value=$2 tmp
+  tmp="$(mktemp "$APP_DIR/.env.XXXXXX")"
+  grep -v -E "^${key}=" "$APP_DIR/.env" >"$tmp" || true
+  printf '%s=%s\n' "$key" "$value" >>"$tmp"
+  chmod 600 "$tmp"
+  mv -f "$tmp" "$APP_DIR/.env"
+}
+
+# Ilova jadvallari bormi (payload_migrations — migratsiya bo'lganining belgisi).
+db_initialised() { [ "$(psql_db -At -c "select to_regclass('public.payload_migrations') is not null")" = "t" ]; }
+
+wait_healthy() {
+  local cid status
+  cid="$(compose ps -q web)"
+  [ -n "$cid" ] || return 1
+  for _ in $(seq 1 48); do
+    status="$(docker inspect -f '{{.State.Health.Status}}' "$cid" 2>/dev/null || echo none)"
+    [ "$status" = "healthy" ] && return 0
+    [ "$status" = "unhealthy" ] && return 1
+    sleep 5
+  done
+  return 1
+}
+
+cmd="${SSH_ORIGINAL_COMMAND:-}"
+read -r verb arg <<<"$cmd" || true
+
+case "$verb" in
+  status)
+    compose --profile tools ps -a
+    df -h / | tail -1
+    docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E "^$(env_get WEB_IMAGE)" || true
+    ;;
+
+  compose-sync)
+    tmp="$(mktemp "$APP_DIR/.compose.XXXXXX.yml")"
+    trap 'rm -f "$tmp"' EXIT
+    cat >"$tmp"
+    [ -s "$tmp" ] || die "bo'sh compose fayli"
+    docker compose -f "$tmp" --project-directory "$APP_DIR" --profile tools config -q || die "compose fayli noto'g'ri"
+    mv -f "$tmp" "$APP_DIR/docker-compose.yml"
+    trap - EXIT
+    log "docker-compose.yml yangilandi"
+    ;;
+
+  env-set)
+    allowed='^(S3_[A-Z_]+|PAYLOAD_SECRET|TELEGRAM_[A-Z_]+|SENTRY_DSN|NEXT_PUBLIC_SENTRY_DSN|MEDIA_PUBLIC_URL|PEXELS_API_KEY|INDEXNOW_KEY|MAKE_WEBHOOK_[A-Z]+|JOBS_MODE)$'
+    while IFS= read -r line || [ -n "$line" ]; do
+      [ -n "$line" ] || continue
+      key="${line%%=*}"
+      value="${line#*=}"
+      [[ "$key" =~ $allowed ]] || die "ruxsat etilmagan kalit: $key"
+      [ -n "$value" ] || { log "$key: bo'sh qiymat, o'tkazib yuborildi"; continue; }
+      env_set "$key" "$value"
+      log "$key o'rnatildi"
+    done
+    ;;
+
+  deploy)
+    tag="${arg:-}"
+    [[ "$tag" =~ ^[A-Za-z0-9_.-]{1,128}$ ]] || die "noto'g'ri tag"
+    IFS= read -r ghcr_user
+    IFS= read -r ghcr_token
+    [ -n "$ghcr_user" ] && [ -n "$ghcr_token" ] || die "GHCR user/token stdin'da kerak"
+    printf '%s' "$ghcr_token" | docker login ghcr.io -u "$ghcr_user" --password-stdin >/dev/null
+    trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+
+    compose up -d --wait postgres
+    if ! db_initialised; then
+      log "baza bo'sh — avval db-import (VPS admin workflow). Deploy to'xtatildi."
+      exit 10
+    fi
+
+    prev="$(env_get WEB_TAG)"
+    env_set WEB_TAG "$tag"
+    rollback() {
+      log "qaytarilmoqda: WEB_TAG=$prev"
+      env_set WEB_TAG "$prev"
+      compose up -d --no-deps web || true
+    }
+
+    log "image'lar yuklanmoqda ($tag)"
+    compose --profile tools pull web tools || { env_set WEB_TAG "$prev"; die "pull muvaffaqiyatsiz"; }
+    log "migratsiyalar"
+    compose --profile tools run --rm tools || { env_set WEB_TAG "$prev"; die "migratsiya muvaffaqiyatsiz (web o'zgarmadi)"; }
+    log "web yangilanmoqda"
+    compose up -d --no-deps web
+    if ! wait_healthy; then
+      compose logs --tail 40 web >&2 || true
+      [ -n "$prev" ] && rollback
+      die "web sog'lom bo'lmadi"
+    fi
+    log "web sog'lom: $tag"
+
+    # Eski image'lar (faqat bizning repo): joriy va oldingi tag qoladi.
+    image="$(env_get WEB_IMAGE)"
+    docker image ls --format '{{.Repository}}:{{.Tag}}' "$image" | while read -r ref; do
+      case "$ref" in
+        *":$tag" | *":$tag-tools" | *":$prev" | *":$prev-tools") ;;
+        *) docker rmi "$ref" >/dev/null 2>&1 || true ;;
+      esac
+    done
+    ;;
+
+  db-import)
+    compose up -d --wait postgres
+    tables="$(psql_db -At -c "select count(*) from information_schema.tables where table_schema = 'public'")"
+    [ "$tables" = "0" ] || die "baza bo'sh emas (public da $tables ta jadval) — import qilinmaydi" 3
+    log "dump import qilinmoqda (bitta tranzaksiya)"
+    { echo 'DROP SCHEMA IF EXISTS public CASCADE;'; gunzip; } | psql_db -q --single-transaction >/dev/null
+    psql_db -q -c 'analyze' >/dev/null
+    log "tayyor: public da $(psql_db -At -c "select count(*) from information_schema.tables where table_schema = 'public'") ta jadval"
+    ;;
+
+  tools)
+    case "${arg:-}" in
+      migrate) script=migrate ;;
+      seed) script=seed ;;
+      *) die "noma'lum tools buyrug'i: ${arg:-}" 2 ;;
+    esac
+    ghcr_user="" ghcr_token=""
+    IFS= read -r ghcr_user || true
+    IFS= read -r ghcr_token || true
+    if [ -n "$ghcr_user" ] && [ -n "$ghcr_token" ]; then
+      printf '%s' "$ghcr_token" | docker login ghcr.io -u "$ghcr_user" --password-stdin >/dev/null
+      trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+      compose --profile tools pull tools
+    fi
+    compose up -d --wait postgres
+    compose --profile tools run --rm tools pnpm --filter @blog-odya/web "$script"
+    ;;
+
+  *)
+    die "noma'lum buyruq: ${verb:-<yoq>}" 2
+    ;;
+esac

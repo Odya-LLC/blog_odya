@@ -1,22 +1,10 @@
-# Prod migratsiyalari (TZ §632): `payload migrate` → Supabase prod bazasi, main'ga merge'da.
-# Vercel deploy'i ham main push'ida boshlanadi; migratsiya ~1 daqiqa, build esa uzoqroq —
-# shuning uchun yangi kod odatda yangi sxemaga tushadi. Qo'lda: `gh workflow run migrate-prod`.
-# Batafsil: README → "Prod migratsiya".
+# Prod migratsiyalari (TZ §632): `payload migrate` → SUPABASE bazasi. VPS'ga o'tgandan keyin
+# (docs/runbooks/vps.md) migratsiyani `deploy.yml` VPS'dagi bazada bajaradi, shuning uchun `push`
+# trigger'i o'chirilgan — bu workflow endi faqat qo'lda (`gh workflow run migrate-prod`) va faqat
+# eski Supabase bazasi kerak bo'lsa ishlatiladi (Supabase o'chirilganda workflow ham olib tashlanadi).
 name: migrate-prod
 
 on:
-  push:
-    branches: [main]
-    # Sxema faqat migratsiya fayllari orqali o'zgaradi; qolganlari — migratsiya yo'liga ta'sir
-    # qiladigan konfiguratsiya (workflow'ning o'zi ham — birinchi merge'da darhol ishlaydi).
-    paths:
-      - apps/web/src/migrations/**
-      - apps/web/src/payload.config.ts
-      - apps/web/src/env.schema.ts
-      - apps/web/src/config/**
-      - apps/web/package.json
-      - pnpm-lock.yaml
-      - .github/workflows/migrate-prod.yml
   workflow_dispatch:
 
 # Bir vaqtda faqat bitta migratsiya; ishlayotganini bekor qilmaymiz (DDL yarim yo'lda qolmasin).

@@ -67,10 +67,42 @@ Cloudflare real IP serverda global sozlangan (`conf.d/cloudflare-real-ip.conf`),
 7. Fon vazifalar: `JOBS_MODE=endpoint` bo'lsa, `/api/jobs/run?mode=publish` (har 10 daqiqa) va `?mode=scrape`
    (:05, :35) ni chaqiruvchi scheduler kerak — Supabase `pg_cron` endi yo'q (keyingi PR: systemd timer).
 
+## 6. CI/CD (GitHub Actions → VPS)
+
+- `deploy.yml` (push `main` va qo'lda): image (amd64) → GHCR; VPS'da `blog-odya-ctl deploy <sha>` — pull, migratsiya
+  (`tools` image), `web` yangilash, sog'liq tekshiruvi; muvaffaqiyatsiz bo'lsa oldingi tag'ga qaytadi. Baza hali bo'sh
+  bo'lsa (chiqish kodi 10) deploy to'xtaydi — avval `db-import`.
+- `vps-admin.yml` (qo'lda): `status`, `sync-r2-env` (GitHub'dagi R2 sirlari → VPS `.env`; qiymatlar stdin orqali,
+  logga tushmaydi), `db-import` (Supabase → VPS, faqat **bo'sh** bazaga; `confirm=IMPORT`), `migrate`, `seed`.
+- GHCR'dan pull uchun alohida token kerak emas: deploy paytida workflow'ning vaqtinchalik `GITHUB_TOKEN`'i beriladi,
+  VPS pull'dan keyin `docker logout` qiladi.
+
+### Bir martalik sozlash (egasi/root)
+
+```bash
+# 1. VPS: dispatcher (root egasi — blogdeploy o'zgartira olmasin)
+install -m 755 -o root -g root infra/vps/bin/blog-odya-ctl /usr/local/sbin/blog-odya-ctl
+# 2. CI kaliti: faqat shu buyruqni ishga tushiradi
+ssh-keygen -t ed25519 -N '' -C blog-odya-ci -f ./blog_odya_ci
+install -d -m 700 -o blogdeploy -g blogdeploy /home/blogdeploy/.ssh
+echo "restrict,command=\"/usr/local/sbin/blog-odya-ctl\" $(cat ./blog_odya_ci.pub)" \
+  >> /home/blogdeploy/.ssh/authorized_keys
+chown blogdeploy:blogdeploy /home/blogdeploy/.ssh/authorized_keys && chmod 600 /home/blogdeploy/.ssh/authorized_keys
+# 3. GitHub: secret VPS_SSH_KEY = ./blog_odya_ci (yopiq kalit), variables VPS_HOST (IP) va
+#    VPS_HOST_KEY (known_hosts qatori: `ssh-keyscan -t ed25519 <IP>`; serverdagi
+#    /etc/ssh/ssh_host_ed25519_key.pub bilan solishtiring). Keyin lokal nusxani o'chiring.
+```
+
+### Birinchi ishga tushirish tartibi
+
+1. `vps-admin` → `sync-r2-env` (R2 kalitlari `.env` ga).
+2. `vps-admin` → `db-import`, `confirm=IMPORT` (Supabase pauzada bo'lsa avval uni uyg'oting).
+3. `deploy` workflow'ini qo'lda ishga tushiring (yoki main'ga push) — image build, migratsiya, ishga tushirish.
+4. Cloudflare SSL/TLS → **Full (strict)**.
+
 ## Keyingi qadamlar (alohida PR'lar)
 
 1. `x-vercel-forwarded-for` ga ishonishni olib tashlash (`pageviews/ratelimit.ts`) — nginx hozircha uni o'chiradi.
-2. GitHub Actions: image build → GHCR → SSH deploy; `migrate-prod`, `seed-prod`, `backup`, `cyrl-resync`,
-   `media-regenerate` ni VPS'dagi bazaga moslash.
+2. `seed-prod`, `backup`, `cyrl-resync`, `media-regenerate` ni VPS'dagi bazaga moslash (hozir Supabase'ga ulanadi).
 3. systemd timer'lar: jobs scheduler va kunlik `pg_dump` → R2.
 4. Vercel/Supabase havolalarini README, TZ va runbook'lardan olib tashlash; `vercel.json`, `lighthouse-preview.yml`.

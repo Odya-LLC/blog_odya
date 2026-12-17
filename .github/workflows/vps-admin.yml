@@ -1,0 +1,145 @@
+# VPS administratsiyasi (qo'lda): SSH orqali `blog-odya-ctl` buyruqlari. Sirlar (R2 kalitlari, DB URL) GitHub
+# Secrets'dan to'g'ridan-to'g'ri VPS'ga stdin orqali yuboriladi — logga tushmaydi, hech kim ko'rmaydi.
+# Kerakli sozlamalar: secret VPS_SSH_KEY; variables VPS_HOST, VPS_HOST_KEY (docs/runbooks/vps.md).
+name: VPS admin
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'status | sync-r2-env (R2 kalitlarini .env ga) | db-import (Supabase → VPS, faqat BO‘SH baza) | migrate | seed'
+        required: true
+        type: choice
+        options: [status, sync-r2-env, db-import, migrate, seed]
+      confirm:
+        description: 'db-import uchun: IMPORT deb yozing'
+        required: false
+        default: ''
+
+concurrency:
+  group: vps-admin
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  run:
+    name: ${{ inputs.action }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: infra/vps
+          persist-credentials: false
+
+      - name: SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_HOST_KEY: ${{ vars.VPS_HOST_KEY }}
+        run: |
+          [ -n "$VPS_SSH_KEY" ] && [ -n "$VPS_HOST" ] && [ -n "$VPS_HOST_KEY" ] || {
+            echo "::error::VPS_SSH_KEY (secret) yoki VPS_HOST / VPS_HOST_KEY (variables) berilmagan (docs/runbooks/vps.md)."
+            exit 1
+          }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_HOST_KEY" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CONFIG
+          Host vps
+            HostName $VPS_HOST
+            User blogdeploy
+            IdentityFile ~/.ssh/id_ed25519
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          CONFIG
+
+      - name: status
+        if: inputs.action == 'status'
+        run: ssh vps status
+
+      - name: sync-r2-env
+        if: inputs.action == 'sync-r2-env'
+        env:
+          S3_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          S3_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          printf 'S3_ENDPOINT=%s\nS3_ACCESS_KEY_ID=%s\nS3_SECRET_ACCESS_KEY=%s\n' \
+            "$S3_ENDPOINT" "$S3_ACCESS_KEY_ID" "$S3_SECRET_ACCESS_KEY" | ssh vps env-set
+
+      - name: migrate / seed
+        if: inputs.action == 'migrate' || inputs.action == 'seed'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTION: ${{ inputs.action }}
+        run: printf '%s\n%s\n' "$GITHUB_ACTOR" "$GHCR_TOKEN" | ssh vps "tools $ACTION"
+
+      - name: Check db-import input
+        if: inputs.action == 'db-import'
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT_PROD }}
+        run: |
+          [ "$CONFIRM" = "IMPORT" ] || { echo "::error::db-import uchun 'confirm' maydoniga IMPORT yozing."; exit 1; }
+          [ -n "$DATABASE_URL" ] || { echo "::error::DATABASE_URL_DIRECT_PROD berilmagan."; exit 1; }
+          pass="$(printf '%s' "$DATABASE_URL" | sed -nE 's#^[a-z]+://[^:/@]+:([^@]*)@.*#\1#p')"
+          if [ -n "$pass" ]; then
+            echo "::add-mask::$pass"
+            decoded="$(printf '%s' "$pass" | python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.stdin.read()))')"
+            [ "$decoded" = "$pass" ] || echo "::add-mask::$decoded"
+          fi
+          host="$(printf '%s' "$DATABASE_URL" | sed -E 's#^[a-z]+://[^@]*@([^:/?]+).*#\1#')"
+          case "$host" in
+            db.*.supabase.co)
+              echo "::error::DATABASE_URL_DIRECT_PROD direct host'ga ishora qiladi (faqat IPv6). Session pooler ishlating."
+              exit 1
+              ;;
+          esac
+
+      # pg_dump major ≥ server major (Supabase yangi loyihalari — 17): PGDG apt repo'dan (backup.yml dagi usul).
+      - name: Install postgresql-client
+        if: inputs.action == 'db-import'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT_PROD }}
+          PG_MAJOR_FALLBACK: '17'
+        run: |
+          major=""
+          if command -v psql >/dev/null; then
+            num="$(psql "$DATABASE_URL" -X -At -c 'show server_version_num' 2>/dev/null || true)"
+            [[ "$num" =~ ^[0-9]+$ ]] && major=$((num / 10000))
+          fi
+          major="${major:-$PG_MAJOR_FALLBACK}"
+          echo "Server major: $major"
+          if [ ! -x "/usr/lib/postgresql/$major/bin/pg_dump" ]; then
+            list="$(grep -rls 'apt.postgresql.org' /etc/apt/sources.list.d/ || true)"
+            if [ -z "$list" ]; then
+              sudo install -d /usr/share/postgresql-common/pgdg
+              sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+                https://www.postgresql.org/media/keys/ACCC4CF8.asc
+              . /etc/os-release
+              list=/etc/apt/sources.list.d/pgdg.list
+              echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+                | sudo tee "$list" >/dev/null
+            fi
+            list="$(printf '%s\n' "$list" | head -n1)"
+            sudo apt-get update -qq -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=- \
+              -o APT::Get::List-Cleanup=0
+            sudo apt-get install -y -qq --no-install-recommends "postgresql-client-$major" >/dev/null
+          fi
+          echo "/usr/lib/postgresql/$major/bin" >> "$GITHUB_PATH"
+          "/usr/lib/postgresql/$major/bin/pg_dump" --version
+
+      - name: db-import (Supabase → VPS)
+        if: inputs.action == 'db-import'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT_PROD }}
+        run: bash infra/vps/dump-stream.sh | gzip -6 | ssh vps db-import
