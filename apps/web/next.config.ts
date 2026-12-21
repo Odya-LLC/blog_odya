@@ -11,6 +11,7 @@ import { isIndexingAllowed } from './src/site/seo/config'
 import {
   FEED_REWRITES,
   INDEXNOW_KEY_REWRITE,
+  LEGACY_CATEGORY_REDIRECTS,
   TRAILING_SLASH_REDIRECTS,
 } from './src/site/seo/rewrites'
 import { NOINDEX_HEADER } from './src/site/seo/robots'
@@ -59,7 +60,7 @@ const nextConfig: NextConfig = {
   // OBLOG-50: trailing slash'ni `src/proxy.ts` hal qiladi — spam `/products/1/` birdaniga 410
   // (Next'ning o'rnatilgan 308'i proxy'dan oldin ishlardi). `/api`, `/admin` — `redirects`.
   skipTrailingSlashRedirect: true,
-  redirects: async () => [...TRAILING_SLASH_REDIRECTS],
+  redirects: async () => [...TRAILING_SLASH_REDIRECTS, ...LEGACY_CATEGORY_REDIRECTS],
   turbopack: {
     root: monorepoRoot,
   },

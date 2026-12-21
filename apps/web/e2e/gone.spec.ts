@@ -96,10 +96,22 @@ test.describe('410 Gone (OBLOG-50)', () => {
     })
   }
 
-  test('404 avvalgidek: mavjud bo‘lmagan sahifa va /category/*', async ({ request }) => {
-    for (const path of ['/bunday-sahifa-yoq', '/category/maqolalar/python']) {
+  test('404 avvalgidek: mavjud bo‘lmagan sahifa va boshqa /category/*', async ({ request }) => {
+    for (const path of ['/bunday-sahifa-yoq', '/category/boshqa/python']) {
       const response = await request.get(path, { maxRedirects: 0 })
       expect(response.status(), path).toBe(404)
+    }
+  })
+
+  test('eski blog kategoriyasi /category/maqolalar/* → /dasturlash (308)', async ({ request }) => {
+    for (const [from, to] of [
+      ['/category/maqolalar/python', '/dasturlash'],
+      ['/category/maqolalar', '/dasturlash'],
+      ['/kr/category/maqolalar/python', '/kr/dasturlash'],
+    ] as const) {
+      const response = await request.get(from, { maxRedirects: 0 })
+      expect(response.status(), from).toBe(308)
+      expect(new URL(response.headers()['location']!, 'http://x').pathname, from).toBe(to)
     }
   })
 
