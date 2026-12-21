@@ -32,3 +32,14 @@ export const TRAILING_SLASH_REDIRECTS = [
   { source: '/:root(api|admin)/', destination: '/:root', permanent: true },
   { source: '/:root(api|admin)/:path+/', destination: '/:root/:path+', permanent: true },
 ] as const
+
+/**
+ * Eski WordPress blogining kategoriya URL'lari (`/category/maqolalar/python`, Google indeksida
+ * hamon bor): bizda `/category/…` yo'li yo'q, shuning uchun mavzusiga mos `/dasturlash` ga doimiy
+ * redirect. Bir segmentli eski maqola URL'lari — `redirects` kolleksiyasida (migratsiya
+ * `20261221_100000_legacy_wp_redirects`), ular `/{category}/{slug}` route'iga tushmaydi.
+ */
+export const LEGACY_CATEGORY_REDIRECTS = [
+  { source: '/category/maqolalar/:path*', destination: '/dasturlash', permanent: true },
+  { source: '/kr/category/maqolalar/:path*', destination: '/kr/dasturlash', permanent: true },
+] as const
