@@ -27,6 +27,7 @@ import * as migration_20261008_052303_oblog_97_instagram_portrait from './202610
 import * as migration_20261008_120000_oblog_112_poll_interval_30 from './20261008_120000_oblog_112_poll_interval_30';
 import * as migration_20261010_021505_oblog_116_telegram_digest from './20261010_021505_oblog_116_telegram_digest';
 import * as migration_20261010_031128_oblog_118_instagram_story_digest from './20261010_031128_oblog_118_instagram_story_digest';
+import * as migration_20261221_100000_legacy_wp_redirects from './20261221_100000_legacy_wp_redirects';
 
 export const migrations = [
   {
@@ -172,6 +173,11 @@ export const migrations = [
   {
     up: migration_20261010_031128_oblog_118_instagram_story_digest.up,
     down: migration_20261010_031128_oblog_118_instagram_story_digest.down,
-    name: '20261010_031128_oblog_118_instagram_story_digest'
+    name: '20261010_031128_oblog_118_instagram_story_digest',
+  },
+  {
+    up: migration_20261221_100000_legacy_wp_redirects.up,
+    down: migration_20261221_100000_legacy_wp_redirects.down,
+    name: '20261221_100000_legacy_wp_redirects'
   },
 ];
