@@ -51,9 +51,12 @@ import {
   type MakePostEvent,
   signMakeBody,
 } from './payload'
+import { warmImages } from './warm'
 
 export interface MakeDeps {
   fetch: typeof fetch
+  /** Rasm isitish so'rovlari (`./warm.ts`) — webhook so'rovlaridan alohida. */
+  warmFetch: typeof fetch
   now: () => number
   origin: () => string
   uuid: () => string
@@ -61,6 +64,7 @@ export interface MakeDeps {
 
 export const makeDeps: MakeDeps = {
   fetch: (...args) => fetch(...args),
+  warmFetch: (...args) => fetch(...args),
   now: () => Date.now(),
   origin: () => siteOrigin(),
   uuid: () => randomUUID(),
@@ -149,6 +153,23 @@ export async function postToMake(
       name === 'TimeoutError' || name === 'AbortError' ? 'Make: timeout' : 'Make: tarmoq xatosi'
     return { ok: false, status: 0, retry: true, message }
   }
+}
+
+/** Make so'raydigan rasmlarni oldindan chizdirib, keshga qo'yish (`./warm.ts`). */
+export async function warmMakeImages(
+  payload: Payload,
+  urls: readonly (string | null | undefined)[],
+  deps: MakeDeps = makeDeps,
+): Promise<void> {
+  const { failed } = await warmImages(urls, { fetch: deps.warmFetch, origin: deps.origin() })
+  if (failed.length) {
+    payload.logger.warn({ msg: 'Make: rasm oldindan tayyorlanmadi', urls: failed })
+  }
+}
+
+/** Ssenariy shu hodisada oladigan rasm: story — 9:16, aks holda — post rasmi. */
+function scenarioImageUrl(body: MakePayload): string {
+  return body.story?.imageUrl ?? body.instagram.imageUrl
 }
 
 // ---------------------------------------------------------------------------
@@ -396,6 +417,7 @@ export async function runMakeWebhook(
     }
   }
 
+  await warmMakeImages(payload, [scenarioImageUrl(built.payload)], deps)
   const result = await postToMake(
     {
       url: config.webhookUrl,
@@ -511,6 +533,7 @@ export async function sendMakeTest(
       message: 'Post chop etilmagan — sinov uchun chop etilgan postni oching.',
     }
   }
+  await warmMakeImages(payload, [scenarioImageUrl(built.payload)], deps)
   const result = await postToMake(
     {
       url: config.webhookUrl,

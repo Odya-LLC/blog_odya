@@ -25,6 +25,7 @@ import {
   postToMake,
   runMakeWebhook,
   sendMakeAlert,
+  warmMakeImages,
 } from '../make/deliver'
 import { postImageVersion, socialHashtags, socialImageUrl, socialPostUrl } from '../make/payload'
 import { loadSocialPost, type SocialPost } from '../post'
@@ -423,6 +424,7 @@ async function processSlot(
   )
   const coverUrl = body.slides[0]!.imageUrl
   await updateDigest(payload, claim.id, { deliveryId, coverUrl, format: 'carousel' })
+  await warmMakeImages(payload, body.instagram.imageUrls, deps)
   const result = await postToMake(
     {
       url: config.webhookUrl,
@@ -559,6 +561,7 @@ export async function sendDigestTest(
     { key: 'ig-digest:test', slotAt, posts, config, test: true, deliveryId },
     deps,
   )
+  await warmMakeImages(payload, body.instagram.imageUrls, deps)
   const result = await postToMake(
     {
       url: config.webhookUrl,

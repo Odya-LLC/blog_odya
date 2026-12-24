@@ -64,6 +64,9 @@ Cloudflare real IP serverda global sozlangan (`conf.d/cloudflare-real-ip.conf`),
 4. Tekshiruv: `curl -sS https://blog.odya.uz/api/health`; keyin Cloudflare rejimini **Full (strict)** ga o'tkazing.
 5. Eslatma: DNS o'zgargach ilova ishga tushguncha sayt 502 beradi (Vercel allaqachon o'chirilgan, yo'qotish yo'q).
 6. Cloudflare Cache Rules: `/_next/static/*`, `/og/*`, `/feeds/*`, `/sitemap*` — keshlash; HTML, `/admin`, `/api/*` — keshlamaslik.
+   Serverning o'zida `/og/` nginx'da ham keshlanadi (`proxy_cache blog_odya_og`, `/var/lib/nginx/blog-odya-og`,
+   ko'pi bilan 500 MB; holat — `X-Odya-Cache` sarlavhasi). Instagram rasmni kutmay qaytmasligi uchun kerak —
+   config'ni o'zgartirsangiz serverga qo'lda ko'chiring (deploy nginx faylini yangilamaydi).
 7. Fon vazifalar: `JOBS_MODE=endpoint` bo'lsa, `/api/jobs/run?mode=publish` (har 10 daqiqa) va `?mode=scrape`
    (har 5 daqiqa) ni chaqiruvchi scheduler kerak — bu systemd timer'lar (§7).
 
