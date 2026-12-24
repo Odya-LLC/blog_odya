@@ -66,6 +66,8 @@ let category: Category
 let tag: Tag
 const calls: Call[] = []
 const responses: number[] = []
+/** Yuborishdan oldin isitilgan rasm URL'lari. */
+const warmed: string[] = []
 const originalDeps = { ...makeDeps }
 const originalRunAfter = makeHookDeps.runAfter
 const afterQueue: (() => Promise<void>)[] = []
@@ -143,6 +145,10 @@ describe('Instagram story + dayjest (OBLOG-118)', () => {
     await deleteTestUsers(payload)
     users = await createTestUsers(payload)
     makeDeps.fetch = fakeFetch
+    makeDeps.warmFetch = async (input) => {
+      warmed.push(String(input))
+      return new Response('jpeg', { status: 200 })
+    }
     makeDeps.origin = () => ORIGIN
     makeHookDeps.runAfter = (task) => {
       afterQueue.push(task)
@@ -163,6 +169,7 @@ describe('Instagram story + dayjest (OBLOG-118)', () => {
 
   beforeEach(async () => {
     calls.length = 0
+    warmed.length = 0
     responses.length = 0
     afterQueue.length = 0
     makeDeps.now = originalDeps.now
@@ -271,6 +278,8 @@ describe('Instagram story + dayjest (OBLOG-118)', () => {
     )
     expect(body.caption).toContain('Havola profilda.')
     expect(body.caption).toContain('#SuniyIntellekt')
+    // Barcha slaydlar Make so'rovidan oldin isitilgan.
+    expect([...warmed].sort()).toEqual([...body.instagram.imageUrls].sort())
 
     const row = (await digestRow('2031-01-12T12:30:00'))!
     expect(row).toMatchObject({ status: 'sent', format: 'carousel', attempts: 1, httpStatus: 200 })

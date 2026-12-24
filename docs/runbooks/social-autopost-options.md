@@ -369,6 +369,7 @@ Keyingi modullarda maydonlar Parse JSON chiqishidan olinadi. Bu variant +1 kredi
 | Panelda "Make o'chiq" yoki "Webhook URL sozlanmagan" | Admin → Ijtimoiy tarmoqlar (Make): yoqing va URL'ni kiriting (yoki VPS `.env` da `MAKE_WEBHOOK_URL` + `docker compose up -d web`). |
 | "Xato: Make: webhook topilmadi (410/404)" | Make'da webhook o'chirilgan yoki URL eskirgan → yangi URL'ni kiriting, so'ng panelda "Make'ga yuborish". |
 | "Qayta urinish kutilmoqda … 429/5xx" | Make vaqtincha band — tizim 1/5/15 daqiqada o'zi qayta urinadi; oxirida Telegram'ga ogohlantirish. |
+| Make: `9004 Only photo or video can be accepted as media type`, ssenariy o'chib qoldi | Meta rasmni URL'dan vaqtida ololmadi (fayl turi emas). Rasm `/og/...` da chiziladi — nginx keshi (`X-Odya-Cache: HIT`) va yuborishdan oldingi isitish (`social/make/warm.ts`) ishlayotganini tekshiring (`web` logida "rasm oldindan tayyorlanmadi"). Keyin Make'da ssenariyni yoqing: navbatdagi so'rov qayta bajariladi. |
 | Make'ga keldi, lekin Instagram'da yo'q | Make → History'dagi xato: token muddati tugagan (Connections → Reauthorize), Instagram Business emas, Page bog'lanmagan, rasm URL'i ochilmayapti (`instagram.imageUrl` ni brauzerda oching — JPEG ko'rinishi kerak), 24 soatlik limit. |
 | Sinov Instagram'ga chiqib ketdi | `test = false` filtri yo'q yoki noto'g'ri (Boolean emas, matn sifatida solishtirilgan). |
 | Post ikki marta chiqdi | Ikkala yozuv bitta hisobga yuborilmoqda (`script` filtri) yoki ssenariy ikki marta nusxalangan. Bizning tomonda (post, yozuv) bir marta — `social-deliveries`. |

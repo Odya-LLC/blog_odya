@@ -76,6 +76,8 @@ const created: number[] = []
 const calls: Call[] = []
 /** Make javoblari navbati (bo'sh — 200 "Accepted"). */
 const responses: (number | 'network')[] = []
+/** Yuborishdan oldin isitilgan rasm URL'lari. */
+const warmed: string[] = []
 const originalDeps = { ...makeDeps }
 const originalRunAfter = makeHookDeps.runAfter
 const afterQueue: (() => Promise<void>)[] = []
@@ -173,6 +175,10 @@ describe('Make avtopost (make.webhook)', () => {
       console.warn('MinIO yo‘q — muqovasiz davom etiladi', error)
     }
     makeDeps.fetch = fakeFetch
+    makeDeps.warmFetch = async (input) => {
+      warmed.push(String(input))
+      return new Response('jpeg', { status: 200 })
+    }
     makeDeps.origin = () => ORIGIN
     makeHookDeps.runAfter = (task) => {
       afterQueue.push(task)
@@ -193,6 +199,7 @@ describe('Make avtopost (make.webhook)', () => {
 
   beforeEach(() => {
     calls.length = 0
+    warmed.length = 0
     responses.length = 0
     afterQueue.length = 0
     makeConfigOverride.current = CONFIG
@@ -263,6 +270,10 @@ describe('Make avtopost (make.webhook)', () => {
     expect(cyrl.instagram.caption).toContain('Тўлиқ мақола')
     expect(cyrl.hashtags).toEqual(latn.hashtags)
     expect(cyrl.instagram.imageUrl).toContain('/og/cyrl/social/')
+    // Make so'raydigan rasm webhook'dan oldin isitilgan.
+    expect(warmed).toEqual(
+      expect.arrayContaining([latn.instagram.imageUrl, cyrl.instagram.imageUrl]),
+    )
 
     const row = await delivery(post.id)
     expect(row).toMatchObject({ status: 'sent', httpStatus: 200, attempts: 1, error: null })
