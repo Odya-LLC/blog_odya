@@ -29,6 +29,9 @@ overrides:
   dompurify: ^3.5.0
   # GHSA-c8p4-j97h-3vg8, GHSA-834v-8h66-3h79 — happy-dom (@lexical/headless > richtext-lexical)
   happy-dom: ^21.0.4
+  # GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr — domutils <= 4.0.2 (linkedom > htmlparser2 /
+  # css-select), tuzatilgan: >= 4.1.0. htmlparser2@10 ^3 so'raydi — 4.x ESM (Node 22+ `require`).
+  domutils: ^4.1.2
 
 # mcp-handler@1.1.0 peer'i `@modelcontextprotocol/sdk` ni aniq 1.26.0 ga qadaydi, lekin u
 # GHSA-6qxp-vccf-f47h (high, >=1.12.0 <1.31.0) ga zaif. mcp-handler 2.x esa boshqa paketga
